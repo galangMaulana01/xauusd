@@ -331,7 +331,7 @@ def fetch_alpha_vantage(pair: str = "XAUUSD", interval: str = "1min") -> list:
 # ─── Engine seeding ──────────────────────────────────────────────────────────
 
 def seed_engine(candles: list) -> bool:
-    """Seed candles into the Rust engine via Unix socket."""
+    """Seed candles into the Python engine via Unix socket."""
     if not os.path.exists(SOCKET_PATH):
         print(f"  Engine socket not found at {SOCKET_PATH} — skipping seeding")
         return False
@@ -404,7 +404,7 @@ def main():
     parser.add_argument("--candles", type=int, default=None,
                         help="Number of candles (mock mode only, default 358800)")
     parser.add_argument("--no-seed", action="store_true",
-                        help="Skip seeding into Rust engine")
+                        help="Skip seeding into Python engine")
     parser.add_argument("--no-save", action="store_true",
                         help="Skip saving to disk")
     args = parser.parse_args()

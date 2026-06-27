@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Real-time XAUUSD trading monitor for the Rust prediction engine.
 
-Connects to the Rust engine via Unix socket and displays a live dashboard
+Connects to the Python engine via Unix socket and displays a live dashboard
 with predictions, signals, regime state, and risk metrics.
 
 Usage: python3 realtime_monitor.py [--socket PATH] [--interval SECONDS]
@@ -56,7 +56,7 @@ signal.signal(signal.SIGTERM, signal_handler)
 
 # ── Socket communication ──────────────────────────────────────────────────
 def request_prediction(socket_path: str) -> dict | None:
-    """Send a predict request to the Rust engine and return parsed JSON."""
+    """Send a predict request to the Python engine and return parsed JSON."""
     try:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.settimeout(5.0)
@@ -346,7 +346,7 @@ def render_error(msg: str, timestamp: str):
     print(border)
     print()
     print(f"  {C.RED}✗ Cannot reach engine: {msg}{C.RESET}")
-    print(f"  {C.DIM}  Is the Rust engine running?{C.RESET}")
+    print(f"  {C.DIM}  Is the Python engine running?{C.RESET}")
     print(f"  {C.DIM}  Expected socket: {DEFAULT_SOCKET}{C.RESET}")
     print()
     print(f"  Retrying in {DEFAULT_INTERVAL}s ...")

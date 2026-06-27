@@ -24,8 +24,8 @@ echo -e "${NC}"
 
 # Check engine
 if [ ! -S /tmp/xauusd.sock ]; then
-    echo -e "${RED}ERROR: Rust engine not running!${NC}"
-    echo "Start it first: cd /root/xauusd && cargo run"
+    echo -e "${RED}ERROR: Engine not running!${NC}"
+    echo "Start it first: cd /root/xauusd && python3 start.py"
     exit 1
 fi
 

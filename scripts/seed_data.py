@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate 1 year of realistic XAUUSD M1 candles and seed into Rust engine."""
+"""Generate 1 year of realistic XAUUSD M1 candles and seed into Python engine."""
 import socket
 import json
 import time
@@ -12,7 +12,7 @@ TRADING_DAYS = 260      # ~1 year
 TOTAL_CANDLES = CANDLES_PER_DAY * TRADING_DAYS  # ~358,800
 
 def send_request(sock, req):
-    """Send JSON request to Rust engine."""
+    """Send JSON request to Python engine."""
     data = json.dumps(req) + "\n"
     sock.sendall(data.encode())
     # Read response
@@ -82,8 +82,8 @@ def main():
     candles = generate_xauusd_candles(TOTAL_CANDLES)
     print(f"Generated. Price range: {min(c['low'] for c in candles):.2f} - {max(c['high'] for c in candles):.2f}")
     
-    # Connect to Rust engine
-    print(f"Connecting to Rust engine at {SOCKET_PATH}...")
+    # Connect to Python engine
+    print(f"Connecting to Python engine at {SOCKET_PATH}...")
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.connect(SOCKET_PATH)
     sock.settimeout(30)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Backtest the Rust engine using the existing 1-year M1 data."""
+"""Backtest the Python engine using the existing 1-year M1 data."""
 import socket
 import json
 import time

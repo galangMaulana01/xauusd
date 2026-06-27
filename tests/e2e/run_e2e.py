@@ -3,7 +3,7 @@
 End-to-end test suite for the XAUUSD prediction engine.
 
 Verifies the full pipeline:
-  1. Rust engine is running (socket exists)
+  1. Python engine is running (socket exists)
   2. Seed 500 test candles via socket
   3. Request prediction and validate response schema
   4. Verify specific advanced indicator categories are present
@@ -73,7 +73,7 @@ class Results:
 
 
 def send_request(req: dict, timeout: float = 30.0) -> dict:
-    """Send a JSON request to the Rust engine and return parsed response."""
+    """Send a JSON request to the Python engine and return parsed response."""
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.settimeout(timeout)
     sock.connect(SOCKET_PATH)
@@ -151,11 +151,11 @@ def is_finite_number(v) -> bool:
 # ── Test 1: Socket exists ──────────────────────────────────────────────────
 
 def test_socket_exists(r: Results):
-    print("\n[1/7] Checking Rust engine socket...")
+    print("\n[1/7] Checking Python engine socket...")
     r.check(
         f"Socket exists at {SOCKET_PATH}",
         os.path.exists(SOCKET_PATH),
-        f"{SOCKET_PATH} not found — is the Rust engine running?",
+        f"{SOCKET_PATH} not found — is the Python engine running?",
     )
 
 

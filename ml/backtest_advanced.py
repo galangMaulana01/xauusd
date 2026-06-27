@@ -18,7 +18,7 @@ OUTPUT_DIR = Path(__file__).parent / "results"
 
 
 def engine_request(action: str, **kwargs) -> dict:
-    """Send a JSON request to the Rust engine over Unix socket."""
+    """Send a JSON request to the Python engine over Unix socket."""
     payload = {"action": action, **kwargs}
     for attempt in range(3):
         sock = None

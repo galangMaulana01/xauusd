@@ -1,3 +1,6 @@
 fastapi
 uvicorn
 websockets
+numpy
+pandas
+scikit-learn

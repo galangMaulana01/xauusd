@@ -3,7 +3,7 @@
 Walk-Forward Validation Framework for XAUUSD Trading Engine.
 
 Performs walk-forward optimization by sliding training/test windows over
-historical candle data, seeding the Rust engine with training data only,
+historical candle data, seeding the Python engine with training data only,
 then evaluating predictions against actual outcomes in each test window.
 
 Usage: python3 walk_forward.py [--train 5000] [--test 500]
@@ -38,7 +38,7 @@ RISK_PER_TRADE = 1.0
 # ─── Socket Communication ───────────────────────────────────────────────────
 
 def socket_request(request: dict, timeout: float = SOCKET_TIMEOUT) -> dict:
-    """Send a JSON request to the Rust engine and return parsed response."""
+    """Send a JSON request to the Python engine and return parsed response."""
     for attempt in range(CONNECT_RETRIES):
         sock = None
         try:
@@ -79,7 +79,7 @@ def socket_request(request: dict, timeout: float = SOCKET_TIMEOUT) -> dict:
 
 
 def fetch_history(limit: int = MAX_CANDLES) -> list:
-    """Fetch candle history from the Rust engine."""
+    """Fetch candle history from the Python engine."""
     resp = socket_request({"action": "history", "limit": limit})
     if isinstance(resp, list):
         return resp
@@ -94,7 +94,7 @@ def fetch_history(limit: int = MAX_CANDLES) -> list:
 
 
 def seed_candles(candles: list, batch_size: int = 500) -> bool:
-    """Seed the Rust engine with candles in batches."""
+    """Seed the Python engine with candles in batches."""
     total_batches = (len(candles) + batch_size - 1) // batch_size
     for i in range(0, len(candles), batch_size):
         batch = candles[i:i + batch_size]
@@ -108,7 +108,7 @@ def seed_candles(candles: list, batch_size: int = 500) -> bool:
 
 
 def get_prediction() -> dict:
-    """Get a prediction from the Rust engine."""
+    """Get a prediction from the Python engine."""
     resp = socket_request({"action": "predict"}, timeout=10.0)
     if isinstance(resp, dict) and "error" not in resp:
         return resp

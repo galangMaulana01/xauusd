@@ -11,9 +11,8 @@ import time
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOCK = "/tmp/xauusd.sock"
 M1_BIN = os.path.join(BASE, "chart", "m1.bin")
-GO_CLIENT = os.path.join(BASE, "go-client", "xauusd-client")
-BACKTEST_BIN = os.path.join(BASE, "backtest", "backtest")
 ML_DIR = os.path.join(BASE, "ml")
+ENGINE_DIR = os.path.join(BASE, "engine")
 
 # ANSI colors
 GREEN = "\033[92m"
@@ -52,10 +51,10 @@ def heading(title):
     print(f"\n{BOLD}{CYAN}[ {title} ]{RESET}")
 
 
-# ── Rust Engine ──────────────────────────────────────────────────────────────
+# ── Engine ────────────────────────────────────────────────────────────────────
 
-def check_rust_engine():
-    heading("Rust Engine")
+def check_engine():
+    heading("Python Engine")
     if not os.path.exists(SOCK):
         fail("Socket missing", SOCK)
         return None
@@ -70,7 +69,6 @@ def check_rust_engine():
         fail("Socket connect failed", str(e))
         return None
 
-    # Send a predict request (newline-delimited JSON)
     request = json.dumps({"action": "predict"}) + "\n"
     try:
         sock.sendall(request.encode())
@@ -93,7 +91,6 @@ def check_rust_engine():
         sock.close()
         return None
 
-    # Validate expected fields
     expected_fields = {"probability", "extra"}
     present = expected_fields & resp.keys()
     missing = expected_fields - resp.keys()
@@ -102,7 +99,6 @@ def check_rust_engine():
     else:
         warn("Missing fields in response", ", ".join(sorted(missing)))
 
-    # Count active indicators
     prob_data = resp.get("probability", {})
     detail = prob_data.get("detail", []) if isinstance(prob_data, dict) else []
     extra = resp.get("extra", {})
@@ -116,16 +112,6 @@ def check_rust_engine():
     return resp
 
 
-def _recv_exact(sock, n):
-    buf = bytearray()
-    while len(buf) < n:
-        chunk = sock.recv(n - len(buf))
-        if not chunk:
-            return None
-        buf.extend(chunk)
-    return bytes(buf)
-
-
 # ── Data ─────────────────────────────────────────────────────────────────────
 
 def check_data():
@@ -137,7 +123,7 @@ def check_data():
     size = os.path.getsize(M1_BIN)
     ok(f"chart/m1.bin exists ({size} bytes)")
 
-    CANDLE_SIZE = 24  # 8 bytes timestamp + 4×4 bytes OHLC
+    CANDLE_SIZE = 24
     if size >= CANDLE_SIZE:
         count = size // CANDLE_SIZE
         ok(f"{count} candles (size/CANDLE_SIZE={CANDLE_SIZE})")
@@ -145,15 +131,13 @@ def check_data():
         warn("File too small for a full candle")
         return
 
-    # Check last candle timestamp
     try:
         with open(M1_BIN, "rb") as f:
             f.seek(size - CANDLE_SIZE)
             ts_bytes = f.read(8)
-            ts = struct.unpack("<Q", ts_bytes)[0]  # u64 LE
-        # If epoch-seconds style timestamp
+            ts = struct.unpack("<Q", ts_bytes)[0]
         if ts > 1e12:
-            ts = ts / 1000.0  # likely millis
+            ts = ts / 1000.0
         age_h = (time.time() - ts) / 3600.0
         if age_h < 1:
             ok(f"Last candle is recent ({age_h:.1f} min ago)")
@@ -165,19 +149,32 @@ def check_data():
         warn("Could not read last candle timestamp", str(e))
 
 
-# ── Go Binaries ──────────────────────────────────────────────────────────────
+# ── Python Engine Modules ────────────────────────────────────────────────────
 
-def check_go_binaries():
-    heading("Go Binaries")
-    if os.path.isfile(GO_CLIENT) and os.access(GO_CLIENT, os.X_OK):
-        ok(f"go-client/xauusd-client present ({os.path.getsize(GO_CLIENT) / 1e6:.1f} MB)")
-    else:
-        fail("go-client/xauusd-client missing or not executable")
+def check_engine_modules():
+    heading("Python Engine Modules")
+    if not os.path.isdir(ENGINE_DIR):
+        fail("engine/ directory missing")
+        return
+    ok("engine/ directory exists")
 
-    if os.path.isfile(BACKTEST_BIN) and os.access(BACKTEST_BIN, os.X_OK):
-        ok(f"backtest/backtest present ({os.path.getsize(BACKTEST_BIN) / 1e6:.1f} MB)")
+    expected = [
+        "__init__.py", "candle.py", "math_utils.py", "state.py",
+        "server.py", "scoring.py", "unified_server.py",
+    ]
+    for f in expected:
+        path = os.path.join(ENGINE_DIR, f)
+        if os.path.isfile(path):
+            ok(f"engine/{f} present")
+        else:
+            fail(f"engine/{f} missing")
+
+    indicators_dir = os.path.join(ENGINE_DIR, "indicators")
+    if os.path.isdir(indicators_dir):
+        py_files = [f for f in os.listdir(indicators_dir) if f.endswith(".py") and f != "__init__.py"]
+        ok(f"{len(py_files)} indicator modules present")
     else:
-        fail("backtest/backtest missing or not executable")
+        fail("engine/indicators/ directory missing")
 
 
 # ── Python ML ────────────────────────────────────────────────────────────────
@@ -190,13 +187,8 @@ def check_ml():
     ok("ml/ directory exists")
 
     expected_scripts = [
-        "backtest_advanced.py",
-        "ensemble_optimizer.py",
-        "exchange_connector.py",
-        "feature_analysis.py",
-        "realtime_monitor.py",
-        "run_all.py",
-        "weight_optimizer.py",
+        "backtest_advanced.py", "ensemble_optimizer.py", "exchange_connector.py",
+        "feature_analysis.py", "realtime_monitor.py", "run_all.py", "weight_optimizer.py",
     ]
     for s in expected_scripts:
         path = os.path.join(ML_DIR, s)
@@ -205,7 +197,6 @@ def check_ml():
         else:
             fail(f"ml/{s} missing")
 
-    # Check Python dependencies
     deps = {"numpy": "numpy", "pandas": "pandas", "sklearn": "scikit-learn"}
     for mod, pkg in deps.items():
         try:
@@ -219,13 +210,12 @@ def check_ml():
 
 def check_performance():
     heading("Performance")
-    # Time a prediction
     if not os.path.exists(SOCK):
         warn("Skipping prediction latency — socket unavailable")
     else:
         try:
             sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            sock.settimeout(5.0)
+            sock.settimeout(30.0)
             sock.connect(SOCK)
             request = json.dumps({"action": "predict"}) + "\n"
             t0 = time.monotonic()
@@ -239,63 +229,29 @@ def check_performance():
                 chunks.append(chunk)
             elapsed = time.monotonic() - t0
             sock.close()
-            if elapsed < 0.1:
-                ok(f"Prediction latency: {elapsed * 1000:.1f} ms (< 100 ms)")
-            elif elapsed < 0.5:
-                warn(f"Prediction latency: {elapsed * 1000:.1f} ms (target < 100 ms)")
+            if elapsed < 1.0:
+                ok(f"Prediction latency: {elapsed * 1000:.0f} ms")
+            elif elapsed < 10.0:
+                warn(f"Prediction latency: {elapsed * 1000:.0f} ms (slow)")
             else:
-                fail(f"Prediction latency: {elapsed * 1000:.1f} ms (way too slow)")
+                fail(f"Prediction latency: {elapsed * 1000:.0f} ms (too slow)")
         except Exception as e:
             warn("Could not measure prediction latency", str(e))
-
-    # Memory usage of engine process (search by socket owner)
-    try:
-        found = False
-        for pid_dir in os.listdir("/proc"):
-            if not pid_dir.isdigit():
-                continue
-            pid = int(pid_dir)
-            try:
-                cmdline_path = f"/proc/{pid}/cmdline"
-                with open(cmdline_path, "rb") as f:
-                    cmdline = f.read().decode().replace("\x00", " ").strip()
-                if "xauusd" in cmdline.lower() and "health" not in cmdline.lower():
-                    status_path = f"/proc/{pid}/status"
-                    with open(status_path) as f:
-                        for line in f:
-                            if line.startswith("VmRSS:"):
-                                rss_kb = int(line.split()[1])
-                                rss_mb = rss_kb / 1024.0
-                                if rss_mb < 500:
-                                    ok(f"Engine RSS memory: {rss_mb:.1f} MB")
-                                else:
-                                    warn(f"Engine RSS memory: {rss_mb:.1f} MB (high)")
-                                found = True
-                                break
-                    if found:
-                        break
-            except (PermissionError, FileNotFoundError, ValueError):
-                continue
-        if not found:
-            warn("Could not locate engine process for memory check")
-    except Exception as e:
-        warn("Memory check failed", str(e))
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 def main():
     print(f"{BOLD}{'=' * 50}{RESET}")
-    print(f"{BOLD}  XAUUSD System Health Check{RESET}")
+    print(f"{BOLD}  XAUUSD System Health Check (Python){RESET}")
     print(f"{BOLD}{'=' * 50}{RESET}")
 
-    check_rust_engine()
+    check_engine()
     check_data()
-    check_go_binaries()
+    check_engine_modules()
     check_ml()
     check_performance()
 
-    # Summary
     print(f"\n{BOLD}{'=' * 50}{RESET}")
     total = PASS + FAIL + WARN
     status_parts = []

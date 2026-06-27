@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ensemble optimizer: finds optimal indicator scoring weights using multiple ML methods.
 
-Connects to the Rust engine, fetches candle history, extracts indicator signals,
+Connects to the Python engine, fetches candle history, extracts indicator signals,
 and optimizes weights via Simple accuracy, Logistic Regression, Random Forest,
 and Ridge Regression — all cross-validated with TimeSeriesSplit.
 
@@ -36,7 +36,7 @@ CV_FOLDS = 5               # TimeSeriesSplit folds
 # ── Engine communication ─────────────────────────────────────────────────────
 
 def engine_request(action: str, **kwargs) -> dict:
-    """Send a JSON request to the Rust engine and return the parsed response."""
+    """Send a JSON request to the Python engine and return the parsed response."""
     payload = {"action": action, **kwargs}
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.connect(SOCKET_PATH)
@@ -173,7 +173,7 @@ def compute_aroon(high: pd.Series, low: pd.Series, period: int = 25) -> tuple:
 # ── Build indicator signal matrix ────────────────────────────────────────────
 
 def build_indicator_signals(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute binary/continuous indicator signals matching the Rust engine's scoring.
+    """Compute binary/continuous indicator signals matching the Python engine's scoring.
 
     Returns a DataFrame where each column is an indicator signal score.
     Positive = bullish, negative = bearish, ~0 = neutral.
@@ -520,7 +520,7 @@ def main():
     except Exception as e:
         print(f"\n  ERROR: Cannot connect to engine at {SOCKET_PATH}")
         print(f"  {e}")
-        print("  Make sure the Rust engine is running.")
+        print("  Make sure the Python engine is running.")
         sys.exit(1)
 
     # Discover indicators from engine prediction

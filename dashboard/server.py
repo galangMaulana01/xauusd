@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
-"""HTTP bridge for XAUUSD Rust engine (Unix socket → REST API).
-Comprehensive backend: health, ML results, status, predictions, history."""
+"""HTTP bridge for XAUUSD engine (Unix socket → REST API).
+
+DEPRECATED: Use start.py (unified server) instead.
+This file is kept for backward compatibility with scripts that
+start the dashboard bridge separately.
+
+The unified server at start.py provides all endpoints:
+  /  /api/predict  /api/history  /api/health  /api/ml  /api/status  /ws
+"""
 import json, os, socket, struct, sys, time
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 
@@ -8,17 +15,12 @@ SOCKET = "/tmp/xauusd.sock"
 PORT = 8080
 START = time.time()
 ML_RESULTS_DIR = "/root/xauusd/ml/results"
-ENGINE_BINARIES = [
-    "/root/xauusd/target/release/xauusd-engine",
-    "/root/xauusd/target/debug/xauusd-engine",
-    "/root/xauusd/bin/engine",
-]
 CANDLE_BIN = "/root/xauusd/chart/m1.bin"
-CANDLE_SIZE = 24  # 8-byte timestamp + 4 floats (O,H,L,C) = 24 bytes
+CANDLE_SIZE = 24
 
 
 def sock_request(action, timeout=5.0, **kw):
-    """Send JSON request to Rust engine via Unix socket, return parsed response."""
+    """Send JSON request to engine via Unix socket."""
     payload = json.dumps({"action": action, **kw}).encode()
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(timeout)
@@ -40,7 +42,6 @@ def sock_request(action, timeout=5.0, **kw):
 
 
 def _parse_limit(path):
-    """Extract limit=N from query string."""
     if "?" not in path:
         return 1000
     for part in path.split("?", 1)[1].split("&"):
@@ -53,32 +54,11 @@ def _parse_limit(path):
 
 
 def _candle_count():
-    """Count candles in m1.bin by file size."""
     try:
         size = os.path.getsize(CANDLE_BIN)
         return size // CANDLE_SIZE
     except OSError:
         return 0
-
-
-def _go_client_present():
-    """Check if any Go binary exists."""
-    return any(os.path.isfile(p) for p in ENGINE_BINARIES)
-
-
-def _ml_results():
-    """Load all JSON files from ML results directory."""
-    results = {}
-    if not os.path.isdir(ML_RESULTS_DIR):
-        return results
-    for fname in sorted(os.listdir(ML_RESULTS_DIR)):
-        if fname.endswith(".json"):
-            try:
-                with open(os.path.join(ML_RESULTS_DIR, fname)) as f:
-                    results[fname] = json.load(f)
-            except Exception as e:
-                results[fname] = {"error": str(e)}
-    return results
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -88,14 +68,11 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/":
                 self.path = "/index.html"
                 return super().do_GET()
-
             if path == "/api/predict":
                 return self._json(sock_request("predict"))
-
             if path == "/api/history":
                 limit = _parse_limit(self.path)
                 return self._json(sock_request("history", limit=limit))
-
             if path == "/api/health":
                 engine_ok = os.path.exists(SOCKET)
                 latency = -1
@@ -110,13 +87,19 @@ class Handler(SimpleHTTPRequestHandler):
                     "socket_exists": engine_ok,
                     "predict_ok": predict_ok,
                     "data_candles": _candle_count(),
-                    "go_client": _go_client_present(),
                     "latency_ms": latency,
                 })
-
             if path == "/api/ml":
-                return self._json(_ml_results())
-
+                results = {}
+                if os.path.isdir(ML_RESULTS_DIR):
+                    for fname in sorted(os.listdir(ML_RESULTS_DIR)):
+                        if fname.endswith(".json"):
+                            try:
+                                with open(os.path.join(ML_RESULTS_DIR, fname)) as f:
+                                    results[fname] = json.load(f)
+                            except Exception as e:
+                                results[fname] = {"error": str(e)}
+                return self._json(results)
             if path == "/api/status":
                 return self._json({
                     "uptime_seconds": round(time.time() - START, 1),
@@ -125,13 +108,11 @@ class Handler(SimpleHTTPRequestHandler):
                     "indicators": 152,
                     "tests": 113,
                 })
-
             self.send_error(404)
         except Exception as e:
             self._json({"error": str(e)}, code=500)
 
     def do_OPTIONS(self):
-        """Handle CORS preflight."""
         self.send_response(204)
         self._cors_headers()
         self.end_headers()
@@ -151,14 +132,12 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
     def log_message(self, fmt, *a):
-        pass  # silence request logs
+        pass
 
 
 if __name__ == "__main__":
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
     srv = HTTPServer(("0.0.0.0", PORT), Handler)
-    print(f"🚀 XAUUSD Dashboard bridge listening on http://0.0.0.0:{PORT}")
+    print(f"XAUUSD Dashboard bridge listening on http://0.0.0.0:{PORT}")
     print(f"   Engine socket: {SOCKET}")
-    print(f"   ML results:    {ML_RESULTS_DIR}")
-    print(f"   Endpoints:     / /api/predict /api/history /api/health /api/ml /api/status")
     srv.serve_forever()
