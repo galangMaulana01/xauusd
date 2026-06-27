@@ -1,0 +1,78 @@
+{
+  "best_method": "random_forest",
+  "best_accuracy": 0.478788,
+  "methods": {
+    "logistic_regression": {
+      "mean_accuracy": 0.454545,
+      "std_accuracy": 0.042855,
+      "fold_scores": [
+        0.393939,
+        0.454545,
+        0.484848,
+        0.515152,
+        0.424242
+      ],
+      "top_5_weights": {
+        "CMO": 0.138309,
+        "Choppiness": -0.101741,
+        "Stoch": -0.061494,
+        "Williams%R": -0.061494,
+        "ParabolicSAR": 0.05085
+      }
+    },
+    "random_forest": {
+      "mean_accuracy": 0.478788,
+      "std_accuracy": 0.088659,
+      "fold_scores": [
+        0.393939,
+        0.393939,
+        0.484848,
+        0.636364,
+        0.484848
+      ],
+      "top_5_weights": {
+        "LinReg": -0.231528,
+        "Choppiness": -0.097109,
+        "Markov": 0.067283,
+        "StochRSI": -0.057496,
+        "PathSig": 0.041012
+      }
+    },
+    "ridge": {
+      "mean_accuracy": 0.472727,
+      "std_accuracy": 0.056204,
+      "fold_scores": [
+        0.424242,
+        0.454545,
+        0.484848,
+        0.575758,
+        0.424242
+      ],
+      "top_5_weights": {
+        "CMO": 0.151179,
+        "Choppiness": -0.085129,
+        "ROC": 0.066199,
+        "Stoch": -0.056592,
+        "Williams%R": -0.056592
+      }
+    },
+    "simple": {
+      "mean_accuracy": 0.425,
+      "std_accuracy": 0.0,
+      "fold_scores": [
+        0.425,
+        0.425,
+        0.425,
+        0.425,
+        0.425
+      ],
+      "top_5_weights": {
+        "Choppiness": 0.150376,
+        "ROC": -0.113457,
+        "CMO": -0.104114,
+        "MACD Cross": -0.090766,
+        "Stoch": 0.052016
+      }
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "model_type": "LogisticRegression",
+  "cross_validation": {
+    "logistic_regression_mean": 0.519231,
+    "random_forest_mean": 0.496154,
+    "lr_scores": [
+      0.557692,
+      0.557692,
+      0.480769,
+      0.461538,
+      0.538462
+    ],
+    "rf_scores": [
+      0.442308,
+      0.557692,
+      0.480769,
+      0.480769,
+      0.519231
+    ]
+  },
+  "weights": {
+    "sma_10_bull": {
+      "logistic_coefficient": 0.198217,
+      "normalized_weight": 0.219443
+    },
+    "sma_20_bull": {
+      "logistic_coefficient": 0.084272,
+      "normalized_weight": 0.093297
+    },
+    "sma_50_bull": {
+      "logistic_coefficient": -0.007205,
+      "normalized_weight": -0.007977
+    },
+    "ema_12_bull": {
+      "logistic_coefficient": -0.281271,
+      "normalized_weight": -0.31139
+    },
+    "ema_26_bull": {
+      "logistic_coefficient": -0.095741,
+      "normalized_weight": -0.105994
+    },
+    "macd_bull": {
+      "logistic_coefficient": -0.069536,
+      "normalized_weight": -0.076982
+    },
+    "rsi_oversold": {
+      "logistic_coefficient": -0.13905,
+      "normalized_weight": -0.15394
+    },
+    "momentum_10_bull": {
+      "logistic_coefficient": -0.027981,
+      "normalized_weight": -0.030977
+    }
+  }
+}

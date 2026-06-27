@@ -1,0 +1,8 @@
+[target.aarch64-linux-android]
+linker = "/data/data/com.termux/files/usr/bin/clang"
+rustflags = [
+    "-L", "/data/data/com.termux/files/usr/lib",
+    "-L", "/system/lib64",
+    "-C", "link-arg=-Wl,-rpath,/data/data/com.termux/files/usr/lib",
+    "-C", "link-arg=-Wl,-rpath,/system/lib64",
+]

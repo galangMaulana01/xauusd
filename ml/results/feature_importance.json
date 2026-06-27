@@ -1,0 +1,177 @@
+{
+  "feature_ranking": [
+    {
+      "indicator": "bb_low_cross",
+      "overall_accuracy": 0.51,
+      "bullish_accuracy": 0.2308,
+      "bearish_accuracy": 0.5252,
+      "bullish_signals": 13,
+      "bearish_signals": 238,
+      "predictive_power": 0.2944
+    },
+    {
+      "indicator": "bb_high_cross",
+      "overall_accuracy": 0.5259,
+      "bullish_accuracy": 0.3333,
+      "bearish_accuracy": 0.5331,
+      "bullish_signals": 9,
+      "bearish_signals": 242,
+      "predictive_power": 0.1997
+    },
+    {
+      "indicator": "rsi_overbought",
+      "overall_accuracy": 0.5179,
+      "bullish_accuracy": 0.381,
+      "bearish_accuracy": 0.5304,
+      "bullish_signals": 21,
+      "bearish_signals": 230,
+      "predictive_power": 0.1495
+    },
+    {
+      "indicator": "rsi_oversold",
+      "overall_accuracy": 0.506,
+      "bullish_accuracy": 0.4167,
+      "bearish_accuracy": 0.5271,
+      "bullish_signals": 48,
+      "bearish_signals": 203,
+      "predictive_power": 0.1104
+    },
+    {
+      "indicator": "macd_signal",
+      "overall_accuracy": 0.4861,
+      "bullish_accuracy": 0.4356,
+      "bearish_accuracy": 0.52,
+      "bullish_signals": 101,
+      "bearish_signals": 150,
+      "predictive_power": 0.0844
+    },
+    {
+      "indicator": "sma_20_cross",
+      "overall_accuracy": 0.502,
+      "bullish_accuracy": 0.4681,
+      "bearish_accuracy": 0.5455,
+      "bullish_signals": 141,
+      "bearish_signals": 110,
+      "predictive_power": 0.0774
+    },
+    {
+      "indicator": "momentum_pos",
+      "overall_accuracy": 0.498,
+      "bullish_accuracy": 0.4561,
+      "bearish_accuracy": 0.5328,
+      "bullish_signals": 114,
+      "bearish_signals": 137,
+      "predictive_power": 0.0767
+    },
+    {
+      "indicator": "volatility_high",
+      "overall_accuracy": 0.5179,
+      "bullish_accuracy": 0.48,
+      "bearish_accuracy": 0.5556,
+      "bullish_signals": 125,
+      "bearish_signals": 126,
+      "predictive_power": 0.0756
+    },
+    {
+      "indicator": "sma_10_cross",
+      "overall_accuracy": 0.4741,
+      "bullish_accuracy": 0.4452,
+      "bearish_accuracy": 0.5143,
+      "bullish_signals": 146,
+      "bearish_signals": 105,
+      "predictive_power": 0.0691
+    }
+  ],
+  "redundant_pairs": [
+    {
+      "indicator_1": "sma_10",
+      "indicator_2": "sma_20",
+      "correlation": 0.9264
+    },
+    {
+      "indicator_1": "sma_10",
+      "indicator_2": "ema_12",
+      "correlation": 0.9906
+    },
+    {
+      "indicator_1": "sma_10",
+      "indicator_2": "ema_26",
+      "correlation": 0.933
+    },
+    {
+      "indicator_1": "sma_10",
+      "indicator_2": "bb_upper",
+      "correlation": 0.8176
+    },
+    {
+      "indicator_1": "sma_10",
+      "indicator_2": "bb_lower",
+      "correlation": 0.9055
+    },
+    {
+      "indicator_1": "sma_20",
+      "indicator_2": "sma_50",
+      "correlation": 0.8603
+    },
+    {
+      "indicator_1": "sma_20",
+      "indicator_2": "ema_12",
+      "correlation": 0.9475
+    },
+    {
+      "indicator_1": "sma_20",
+      "indicator_2": "ema_26",
+      "correlation": 0.9825
+    },
+    {
+      "indicator_1": "sma_20",
+      "indicator_2": "bb_upper",
+      "correlation": 0.931
+    },
+    {
+      "indicator_1": "sma_20",
+      "indicator_2": "bb_lower",
+      "correlation": 0.928
+    },
+    {
+      "indicator_1": "sma_50",
+      "indicator_2": "ema_26",
+      "correlation": 0.9199
+    },
+    {
+      "indicator_1": "sma_50",
+      "indicator_2": "bb_upper",
+      "correlation": 0.8108
+    },
+    {
+      "indicator_1": "ema_12",
+      "indicator_2": "ema_26",
+      "correlation": 0.9578
+    },
+    {
+      "indicator_1": "ema_12",
+      "indicator_2": "bb_upper",
+      "correlation": 0.8406
+    },
+    {
+      "indicator_1": "ema_12",
+      "indicator_2": "bb_lower",
+      "correlation": 0.9216
+    },
+    {
+      "indicator_1": "ema_26",
+      "indicator_2": "bb_upper",
+      "correlation": 0.9064
+    },
+    {
+      "indicator_1": "ema_26",
+      "indicator_2": "bb_lower",
+      "correlation": 0.9202
+    },
+    {
+      "indicator_1": "bb_width",
+      "indicator_2": "volatility_20",
+      "correlation": 1.0
+    }
+  ]
+}

@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XAUUSD Trading Engine — Terminal</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="lightweight-charts.standalone.js"></script>
+<style>
+/* ═══════════════════════════════════════════════════════
+   RESET & VARIABLES
+   ═══════════════════════════════════════════════════════ */
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+:root {
+  --bg:        #0a0a10;
+  --panel:     #12121a;
+  --border:    #1a1a2e;
+  --green:     #00ff88;
+  --red:       #ff4444;
+  --cyan:      #00d4ff;
+  --yellow:    #ffaa00;
+  --text:      #e0e0e0;
+  --muted:     #556;
+  --head-bg:   #16162a;
+  --row-hover: rgba(0,212,255,.04);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, sans-serif;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+}
+.mono { font-family: 'JetBrains Mono', monospace; }
+
+/* ═══════════════════════════════════════════════════════
+   HEADER BAR
+   ═══════════════════════════════════════════════════════ */
+#header {
+  position: fixed; top:0; left:0; right:0; height:42px;
+  background: linear-gradient(180deg, #16162a 0%, var(--panel) 100%);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 16px; z-index: 100;
+}
+#header .brand {
+  display: flex; align-items: center; gap: 10px;
+}
+#header .brand .logo {
+  color: var(--cyan); font-size: 18px;
+}
+#header .title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px; font-weight: 700;
+  letter-spacing: 2.5px; color: var(--cyan);
+}
+#header .subtitle {
+  font-size: 10px; color: var(--muted);
+  letter-spacing: 1px; margin-left: 8px;
+}
+#header .status {
+  display: flex; align-items: center; gap: 14px;
+}
+#header .conn-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--red); transition: all .4s;
+  box-shadow: 0 0 0 0 transparent;
+}
+#header .conn-dot.ok {
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green), 0 0 2px var(--green);
+}
+#header .conn-label {
+  font-size: 10px; color: var(--muted);
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: .5px;
+}
+#header .last-update {
+  font-size: 10px; color: var(--muted);
+  font-family: 'JetBrains Mono', monospace;
+}
+#header .sep {
+  width: 1px; height: 20px; background: var(--border);
+}
+
+/* ═══════════════════════════════════════════════════════
+   MAIN GRID
+   ═══════════════════════════════════════════════════════ */
+#main {
+  position: fixed; top:42px; left:0; right:0; bottom:0;
+  display: grid;
+  grid-template-columns: 280px 1fr 260px;
+  grid-template-rows: 1fr 180px 140px 170px;
+  gap: 2px; padding: 2px;
+  background: var(--bg);
+}
+
+/* ═══════════════════════════════════════════════════════
+   PANEL BASE
+   ═══════════════════════════════════════════════════════ */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.panel-head {
+  background: var(--head-bg);
+  padding: 5px 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; font-weight: 600;
+  letter-spacing: 1.2px;
+  color: var(--cyan);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 26px; user-select: none;
+}
+.panel-head .badge {
+  font-size: 8px; padding: 1px 5px; border-radius: 2px;
+  background: var(--border); color: var(--muted);
+  letter-spacing: .5px;
+}
+.panel-head .badge.live {
+  background: rgba(0,255,136,.12); color: var(--green);
+}
+.panel-body {
+  flex: 1; padding: 8px; overflow: auto; position: relative;
+}
+
+/* ═══════════════════════════════════════════════════════
+   LOADING & ERROR STATES
+   ═══════════════════════════════════════════════════════ */
+.panel-loading, .panel-error {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  background: var(--panel);
+  z-index: 5; gap: 8px;
+}
+.panel-loading .spinner {
+  width: 24px; height: 24px;
+  border: 2px solid var(--border);
+  border-top-color: var(--cyan);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+.panel-loading .loading-text {
+  font-size: 10px; color: var(--muted);
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: .5px;
+}
+.panel-error .error-icon {
+  font-size: 20px;
+}
+.panel-error .error-text {
+  font-size: 10px; color: var(--red);
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: .5px;
+  text-align: center; max-width: 90%;
+}
+.panel-error .retry-btn {
+  font-size: 9px; color: var(--cyan); cursor: pointer;
+  background: none; border: 1px solid var(--border);
+  padding: 3px 10px; border-radius: 2px;
+  font-family: 'JetBrains Mono', monospace;
+  transition: all .2s;
+}
+.panel-error .retry-btn:hover {
+  background: rgba(0,212,255,.1);
+  border-color: var(--cyan);
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ═══════════════════════════════════════════════════════
+   PREDICTION PANEL (left column, spans 3 rows)
+   ═══════════════════════════════════════════════════════ */
+#pred-panel {
+  grid-row: 1 / 4;
+  grid-column: 1;
+}
+.prob-gauge {
+  position: relative;
+  width: 170px; height: 170px;
+  margin: 8px auto;
+}
+.prob-gauge svg { width:100%; height:100%; }
+.prob-gauge .bg-ring {
+  fill: none; stroke: var(--border); stroke-width: 10;
+}
+.prob-gauge .fg-ring {
+  fill: none; stroke: var(--cyan); stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke-dasharray .8s cubic-bezier(.4,0,.2,1),
+              stroke .3s;
+}
+.prob-gauge .value {
+  position: absolute; top:50%; left:50%;
+  transform: translate(-50%,-50%); text-align: center;
+}
+.prob-gauge .pct {
+  font-size: 34px; font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  line-height: 1;
+}
+.prob-gauge .pct-label {
+  font-size: 9px; color: var(--muted);
+  letter-spacing: 1px; margin-top: 3px;
+}
+
+.dir-badge {
+  display: block; width: fit-content;
+  margin: 6px auto; padding: 4px 20px;
+  border-radius: 3px; font-size: 12px; font-weight: 700;
+  letter-spacing: 1.5px; text-align: center;
+  transition: all .3s;
+}
+.dir-badge.bullish { background: rgba(0,255,136,.12); color: var(--green); }
+.dir-badge.bearish { background: rgba(255,68,68,.12);  color: var(--red);   }
+.dir-badge.neutral { background: rgba(255,170,0,.12);  color: var(--yellow);}
+
+.conf-wrap {
+  width: 85%; margin: 8px auto 0;
+}
+.conf-wrap .lbl {
+  font-size: 9px; color: var(--muted);
+  letter-spacing: .8px; margin-bottom: 3px;
+}
+.conf-track {
+  height: 5px; background: var(--border);
+  border-radius: 3px; overflow: hidden;
+}
+.conf-fill {
+  height: 100%; border-radius: 3px;
+  transition: width .6s cubic-bezier(.4,0,.2,1),
+              background .3s;
+}
+.conf-val {
+  text-align: center; font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+  margin: 4px 0; letter-spacing: .5px;
+}
+.regime-box {
+  text-align: center; margin: 8px 0; font-size: 11px;
+  color: var(--muted);
+}
+.regime-box span {
+  color: var(--cyan); font-weight: 600;
+  font-family: 'JetBrains Mono', monospace;
+}
+.pred-footer {
+  margin-top: auto; padding: 8px;
+  font-size: 9px; color: var(--muted);
+  text-align: center;
+  border-top: 1px solid var(--border);
+}
+
+/* ═══════════════════════════════════════════════════════
+   CHART PANEL (center, row 1)
+   ═══════════════════════════════════════════════════════ */
+#chart-panel {
+  grid-row: 1; grid-column: 2;
+}
+#chart-container {
+  flex: 1; position: relative; min-height: 0;
+}
+#price-overlay {
+  position: absolute; top: 10px; left: 12px; z-index: 10;
+  pointer-events: none;
+}
+#price-overlay .price {
+  font-size: 22px; font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  line-height: 1;
+}
+#price-overlay .change {
+  font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+  margin-top: 2px;
+}
+#chart-legend {
+  position: absolute; top: 10px; right: 12px; z-index: 10;
+  pointer-events: none; text-align: right;
+}
+#chart-legend div {
+  font-size: 9px; color: var(--muted);
+  font-family: 'JetBrains Mono', monospace;
+  margin-bottom: 2px;
+}
+#chart-legend .dot {
+  display: inline-block; width: 8px; height: 3px;
+  border-radius: 1px; margin-right: 4px; vertical-align: middle;
+}
+
+/* ═══════════════════════════════════════════════════════
+   INDICATORS PANEL (right column, spans 3 rows)
+   ═══════════════════════════════════════════════════════ */
+#ind-panel {
+  grid-row: 1 / 4;
+  grid-column: 3;
+}
+.signal-item {
+  display: flex; align-items: center;
+  padding: 5px 4px;
+  border-bottom: 1px solid rgba(26,26,46,.6);
+  font-size: 11px;
+  transition: background .15s;
+}
+.signal-item:hover { background: var(--row-hover); }
+.signal-item .sig-name {
+  flex: 1; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.signal-item .sig-signal {
+  font-size: 8px; padding: 1px 4px; border-radius: 2px;
+  margin: 0 6px; letter-spacing: .3px;
+  background: var(--border); color: var(--muted);
+  white-space: nowrap;
+}
+.signal-item .sig-val {
+  font-family: 'JetBrains Mono', monospace;
+  width: 50px; text-align: right; font-weight: 500;
+}
+.signal-item .sig-arrow {
+  width: 18px; text-align: center;
+  font-size: 13px; font-weight: 700;
+}
+.signals-empty {
+  color: var(--muted); font-size: 11px;
+  text-align: center; margin-top: 20px;
+}
+
+/* ═══════════════════════════════════════════════════════
+   HISTORY PANEL (row 2, columns 2-3)
+   ═══════════════════════════════════════════════════════ */
+#history-panel {
+  grid-row: 2; grid-column: 2 / 4;
+}
+.hist-scroll {
+  overflow-y: auto; height: 100%;
+}
+.hist-table {
+  width: 100%; border-collapse: collapse;
+  font-size: 10px;
+  font-family: 'JetBrains Mono', monospace;
+}
+.hist-table th {
+  text-align: left; padding: 4px 8px;
+  color: var(--cyan); font-weight: 500;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0;
+  background: var(--panel);
+  letter-spacing: .5px;
+}
+.hist-table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid rgba(26,26,46,.4);
+}
+.hist-table tr { transition: background .15s; }
+.hist-table tr:hover { background: var(--row-hover); }
+.hist-table tr.up td:nth-child(2),
+.hist-table tr.up td:nth-child(3) { color: var(--green); }
+.hist-table tr.down td:nth-child(2),
+.hist-table tr.down td:nth-child(3) { color: var(--red); }
+
+/* ═══════════════════════════════════════════════════════
+   RISK PANEL (row 3, col 1)
+   ═══════════════════════════════════════════════════════ */
+#risk-panel { grid-row:3; grid-column:1; }
+.risk-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 3px 0;
+  font-size: 11px;
+}
+.risk-row .rl { color: var(--muted); }
+.risk-row .rv {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 600; font-size: 12px;
+}
+.rg-track {
+  height: 4px; background: var(--border);
+  border-radius: 2px; margin: 2px 0 5px;
+  overflow: hidden;
+}
+.rg-fill {
+  height: 100%; border-radius: 2px;
+  transition: width .6s cubic-bezier(.4,0,.2,1);
+}
+
+/* ═══════════════════════════════════════════════════════
+   ML PANEL (row 3, col 2)
+   ═══════════════════════════════════════════════════════ */
+#ml-panel { grid-row:3; grid-column:2; }
+.ml-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.ml-card {
+  text-align: center;
+  padding: 6px 4px;
+  background: rgba(0,212,255,.04);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+.ml-card .mv {
+  font-size: 20px; font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--cyan); line-height: 1.2;
+}
+.ml-card .ml {
+  font-size: 8px; color: var(--muted);
+  letter-spacing: .5px; margin-top: 2px;
+}
+
+/* ═══════════════════════════════════════════════════════
+   HEALTH PANEL (row 3, col 3)
+   ═══════════════════════════════════════════════════════ */
+#health-panel { grid-row:3; grid-column:3; }
+.hi {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(26,26,46,.5);
+  font-size: 11px;
+}
+.hi:last-child { border-bottom: none; }
+.hi .hd {
+  width: 7px; height: 7px; border-radius: 50%;
+  flex-shrink: 0; transition: all .3s;
+}
+.hd.ok  { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.hd.err { background: var(--red);   box-shadow: 0 0 6px var(--red);   }
+.hd.wrn { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+.hi .hn { flex:1; color: var(--muted); }
+.hi .hs {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+}
+
+/* ═══════════════════════════════════════════════════════
+   LOG PANEL (row 4, all columns)
+   ═══════════════════════════════════════════════════════ */
+#log-panel {
+  grid-row: 4;
+  grid-column: 1 / 4;
+}
+#logBody {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  padding: 4px;
+  line-height: 1.6;
+}
+.log-entry {
+  padding: 1px 6px;
+  border-bottom: 1px solid rgba(26,26,46,.3);
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+.log-entry:hover { background: var(--row-hover); }
+.log-entry .log-time {
+  color: var(--muted);
+  flex-shrink: 0;
+  min-width: 70px;
+}
+.log-entry .log-type {
+  flex-shrink: 0;
+  min-width: 50px;
+  font-weight: 600;
+  font-size: 9px;
+  letter-spacing: .5px;
+  padding: 0 4px;
+  border-radius: 2px;
+  text-align: center;
+}
+.log-entry .log-type.ws    { color: var(--cyan);   background: rgba(0,212,255,.08); }
+.log-entry .log-type.api   { color: var(--green);  background: rgba(0,255,136,.08); }
+.log-entry .log-type.err   { color: var(--red);    background: rgba(255,68,68,.08); }
+.log-entry .log-type.info  { color: var(--yellow); background: rgba(255,170,0,.08); }
+.log-entry .log-msg {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.log-entry .log-msg.muted { color: var(--muted); }
+
+/* ═══════════════════════════════════════════════════════
+   RECONNECT OVERLAY
+   ═══════════════════════════════════════════════════════ */
+#reconnect-overlay {
+  position: fixed; top:0; left:0; right:0; bottom:0;
+  background: rgba(10,10,16,.94);
+  z-index: 1000;
+  display: none; flex-direction: column;
+  align-items: center; justify-content: center;
+}
+#reconnect-overlay.show { display: flex; }
+#reconnect-overlay .ri { font-size: 48px; margin-bottom: 14px; animation: pulse 1.5s ease infinite; }
+#reconnect-overlay .rt { font-size: 16px; color: var(--yellow); font-weight: 600; letter-spacing: 2px; }
+#reconnect-overlay .rc {
+  font-size: 40px; font-family: 'JetBrains Mono', monospace;
+  color: var(--cyan); margin: 10px 0; font-weight: 700;
+}
+#reconnect-overlay .rh { font-size: 11px; color: var(--muted); }
+
+/* ═══════════════════════════════════════════════════════
+   ANIMATIONS
+   ═══════════════════════════════════════════════════════ */
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: .35; }
+}
+@keyframes flashG {
+  0% { background: rgba(0,255,136,.18); }
+  100% { background: transparent; }
+}
+@keyframes flashR {
+  0% { background: rgba(255,68,68,.18); }
+  100% { background: transparent; }
+}
+.flash-up   { animation: flashG .5s ease; }
+.flash-down { animation: flashR .5s ease; }
+@keyframes slideIn {
+  from { opacity:0; transform:translateY(-4px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+.row-enter { animation: slideIn .3s ease; }
+
+/* ═══════════════════════════════════════════════════════
+   SCROLLBAR
+   ═══════════════════════════════════════════════════════ */
+::-webkit-scrollbar       { width:4px; height:4px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius:2px; }
+::-webkit-scrollbar-thumb:hover { background:#2a2a44; }
+
+/* ═══════════════════════════════════════════════════════
+   RESPONSIVE (min-width sanity)
+   ═══════════════════════════════════════════════════════ */
+@media (max-width: 900px) {
+  #main {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+  }
+}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/eruda"></script>
+<script>eruda.init();</script>
+</head>
+<body>
+
+<!-- ═══════════════════════════ HEADER ═══════════════════════════ -->
+<div id="header">
+  <div class="brand">
+    <span class="logo">◆</span>
+    <span class="title">XAUUSD TRADING ENGINE</span>
+    <span class="subtitle">REAL-TIME TERMINAL</span>
+  </div>
+  <div class="status">
+    <span class="last-update" id="lastUpdate">--:--:--</span>
+    <div class="sep"></div>
+    <div class="conn-dot" id="connDot" title="Connection status"></div>
+    <span class="conn-label" id="connLabel">DISCONNECTED</span>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ MAIN GRID ═══════════════════════════ -->
+<div id="main">
+
+  <!-- ── PREDICTION PANEL ── -->
+  <div class="panel" id="pred-panel">
+    <div class="panel-head">PREDICTION <span class="badge live">● LIVE</span></div>
+    <div class="panel-body" id="predBody" style="display:flex;flex-direction:column;align-items:center">
+      <div class="panel-loading" id="predLoading">
+        <div class="spinner"></div>
+        <div class="loading-text">Connecting...</div>
+      </div>
+      <div class="panel-error" id="predError" style="display:none">
+        <div class="error-icon">⚠</div>
+        <div class="error-text" id="predErrorText">No prediction data</div>
+      </div>
+
+      <div class="prob-gauge" id="predGauge" style="display:none">
+        <svg viewBox="0 0 200 200">
+          <circle class="bg-ring" cx="100" cy="100" r="82"/>
+          <circle class="fg-ring" id="probArc" cx="100" cy="100" r="82"
+                  stroke-dasharray="0,515"
+                  transform="rotate(-90 100 100)"/>
+        </svg>
+        <div class="value">
+          <div class="pct" id="probVal">--</div>
+          <div class="pct-label">P(UP) %</div>
+        </div>
+      </div>
+
+      <div class="dir-badge neutral" id="dirBadge" style="display:none">NEUTRAL</div>
+
+      <div class="conf-wrap" id="confWrap" style="display:none">
+        <div class="lbl">CONFIDENCE</div>
+        <div class="conf-track"><div class="conf-fill" id="confFill" style="width:0%"></div></div>
+        <div class="conf-val" id="confLabel">--</div>
+      </div>
+
+      <div class="regime-box" id="regimeBox" style="display:none">
+        REGIME: <span id="regimeVal">--</span>
+      </div>
+
+      <div class="pred-footer" id="predFooter">
+        Awaiting first prediction...
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CHART PANEL ── -->
+  <div class="panel" id="chart-panel">
+    <div class="panel-head">
+      XAUUSD / USD
+      <span class="badge">M5 · 200 CANDLES</span>
+    </div>
+    <div id="chart-container">
+      <div id="price-overlay">
+        <div class="price mono" id="livePrice">--</div>
+        <div class="change mono" id="priceChange">--</div>
+      </div>
+      <div id="chart-legend">
+        <div><span class="dot" style="background:var(--yellow)"></span>EMA 20</div>
+        <div><span class="dot" style="background:var(--cyan);opacity:.5"></span>Bollinger 2σ</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── INDICATORS PANEL ── -->
+  <div class="panel" id="ind-panel">
+    <div class="panel-head">SIGNALS <span class="badge">TOP 10</span></div>
+    <div class="panel-body" id="signalsBody">
+      <div class="panel-loading" id="signalsLoading">
+        <div class="spinner"></div>
+        <div class="loading-text">Loading signals...</div>
+      </div>
+      <div class="panel-error" id="signalsError" style="display:none">
+        <div class="error-icon">📊</div>
+        <div class="error-text">No signal data</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── HISTORY PANEL ── -->
+  <div class="panel" id="history-panel">
+    <div class="panel-head">PREDICTION LOG <span class="badge live">● FEED</span></div>
+    <div class="panel-body" style="padding:0">
+      <div class="panel-loading" id="histLoading">
+        <div class="spinner"></div>
+        <div class="loading-text">Loading history...</div>
+      </div>
+      <div class="panel-error" id="histError" style="display:none">
+        <div class="error-icon">📋</div>
+        <div class="error-text">No history data</div>
+      </div>
+      <div class="hist-scroll" id="histScroll" style="display:none">
+        <table class="hist-table">
+          <thead>
+            <tr>
+              <th>TIME</th>
+              <th>DIRECTION</th>
+              <th>P(UP)</th>
+              <th>CONF</th>
+              <th>REGIME</th>
+              <th>VAR 95%</th>
+            </tr>
+          </thead>
+          <tbody id="histTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── RISK PANEL ── -->
+  <div class="panel" id="risk-panel">
+    <div class="panel-head">RISK METRICS</div>
+    <div class="panel-body" id="riskBody">
+      <div class="panel-loading" id="riskLoading">
+        <div class="spinner"></div>
+        <div class="loading-text">Loading...</div>
+      </div>
+      <div class="panel-error" id="riskError" style="display:none">
+        <div class="error-icon">⚠</div>
+        <div class="error-text" id="riskErrorText">Risk data unavailable</div>
+      </div>
+      <div class="risk-content" id="riskContent" style="display:none">
+        <div class="risk-row">
+          <span class="rl">VaR 95%</span>
+          <span class="rv" id="rVar">--</span>
+        </div>
+        <div class="rg-track"><div class="rg-fill" id="rVarG" style="background:var(--red)"></div></div>
+
+        <div class="risk-row">
+          <span class="rl">Kelly Fraction</span>
+          <span class="rv" id="rKelly">--</span>
+        </div>
+        <div class="rg-track"><div class="rg-fill" id="rKellyG" style="background:var(--green)"></div></div>
+
+        <div class="risk-row">
+          <span class="rl">Sharpe Ratio</span>
+          <span class="rv" id="rSharpe">--</span>
+        </div>
+        <div class="rg-track"><div class="rg-fill" id="rSharpeG" style="background:var(--cyan)"></div></div>
+
+        <div class="risk-row">
+          <span class="rl">Max Drawdown</span>
+          <span class="rv" id="rDD">--</span>
+        </div>
+        <div class="rg-track"><div class="rg-fill" id="rDDG" style="background:var(--yellow)"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ML PANEL ── -->
+  <div class="panel" id="ml-panel">
+    <div class="panel-head">ML ENGINE <span class="badge">BACKTEST</span></div>
+    <div class="panel-body">
+      <div class="panel-loading" id="mlLoading">
+        <div class="spinner"></div>
+        <div class="loading-text">Loading ML...</div>
+      </div>
+      <div class="panel-error" id="mlError" style="display:none">
+        <div class="error-icon">⚠</div>
+        <div class="error-text" id="mlErrorText">ML data unavailable</div>
+      </div>
+      <div class="ml-grid" id="mlGrid" style="display:none">
+        <div class="ml-card"><div class="mv" id="mAcc">--</div><div class="ml">ACCURACY</div></div>
+        <div class="ml-card"><div class="mv" id="mPrec">--</div><div class="ml">PRECISION</div></div>
+        <div class="ml-card"><div class="mv" id="mRec">--</div><div class="ml">RECALL</div></div>
+        <div class="ml-card"><div class="mv" id="mF1">--</div><div class="ml">F1 SCORE</div></div>
+        <div class="ml-card"><div class="mv" id="mSamp">--</div><div class="ml">SAMPLES</div></div>
+        <div class="ml-card"><div class="mv" id="mTrain">--</div><div class="ml">LAST TRAIN</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── HEALTH PANEL ── -->
+  <div class="panel" id="health-panel">
+    <div class="panel-head">SYSTEM HEALTH</div>
+    <div class="panel-body">
+      <div class="panel-loading" id="healthLoading">
+        <div class="spinner"></div>
+        <div class="loading-text">Checking...</div>
+      </div>
+      <div class="panel-error" id="healthError" style="display:none">
+        <div class="error-icon">⚠</div>
+        <div class="error-text" id="healthErrorText">Health check failed</div>
+      </div>
+      <div class="health-content" id="healthContent" style="display:none">
+        <div class="hi">
+          <div class="hd wrn" id="hEngineD"></div>
+          <span class="hn">Engine</span>
+          <span class="hs" id="hEngineS">--</span>
+        </div>
+        <div class="hi">
+          <div class="hd wrn" id="hDataD"></div>
+          <span class="hn">Data Feed</span>
+          <span class="hs" id="hDataS">--</span>
+        </div>
+        <div class="hi">
+          <div class="hd wrn" id="hClientD"></div>
+          <span class="hn">Go Client</span>
+          <span class="hs" id="hClientS">--</span>
+        </div>
+        <div class="hi">
+          <div class="hd wrn" id="hWsD"></div>
+          <span class="hn">WebSocket</span>
+          <span class="hs" id="hWsS">--</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── LOG PANEL ── -->
+  <div class="panel" id="log-panel">
+    <div class="panel-head">
+      SYSTEM LOG
+      <span>
+        <span class="badge" id="logCount">0</span>
+        <span class="badge" style="cursor:pointer;margin-left:4px" id="logClear" title="Clear logs">✕</span>
+      </span>
+    </div>
+    <div class="panel-body" id="logBody" style="padding:0"></div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════ RECONNECT OVERLAY ═══════════════════════ -->
+<div id="reconnect-overlay">
+  <div class="ri">⚡</div>
+  <div class="rt">CONNECTION LOST</div>
+  <div class="rc" id="rcCount">5</div>
+  <div class="rh">Reconnecting automatically...</div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     JAVASCRIPT
+     ═══════════════════════════════════════════════════════════════════ -->
+<script>
+(function() {
+'use strict';
+
+/* ────────────────────────── CONFIG ────────────────────────── */
+const WS_URL              = `ws://${location.host}/ws`;
+const API                 = `http://${location.host}/api`;
+const RECONNECT_SECS      = 5;
+const MAX_HIST            = 100;
+const MAX_LOG             = 200;
+const CANDLE_LIMIT        = 200;
+const HEALTH_INTERVAL_MS  = 30000;
+const EMA_PERIOD          = 20;
+const BB_PERIOD           = 20;
+const BB_MULT             = 2;
+const CIRCUMFERENCE       = 2 * Math.PI * 82; // ≈ 515
+
+/* ────────────────────────── STATE ────────────────────────── */
+let ws              = null;
+let rcTimer         = null;
+let rcCountdown     = 0;
+let reconnectAttempts = 0;
+let chart           = null;
+let candleSeries    = null;
+let emaSeries       = null;
+let bbUpSeries      = null;
+let bbLoSeries      = null;
+let candleData      = [];
+let lastPrice       = null;
+let healthTimer     = null;
+let logEntries      = [];
+let logClearBtnBound = false;
+
+/* ────────────────────────── DOM SHORTCUTS ────────────────────────── */
+const $ = id => document.getElementById(id);
+
+/* ────────────────────────── HELPERS ────────────────────────── */
+function pct(n, d=1)   { return (n * 100).toFixed(d) + '%'; }
+function ts2sec(t)     { return (typeof t === 'number' && t > 1e12) ? Math.floor(t / 1000) : t; }
+function fmtTime(d)    { return d instanceof Date ? d.toLocaleTimeString() : '--'; }
+function fmtFullTime(d){ return d instanceof Date ? d.toLocaleTimeString('en-US',{hour12:false}) : '--'; }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function safeNum(v, fallback) { return typeof v === 'number' && isFinite(v) ? v : fallback; }
+
+/**
+ * Extract numeric value from an indicator that may be:
+ *  - a plain number: 65.3
+ *  - an object: {value: 65.3, signal: "overbought", ...}
+ */
+function extractIndicatorValue(ind) {
+  if (ind == null) return null;
+  if (typeof ind === 'number' && isFinite(ind)) return ind;
+  if (typeof ind === 'object') {
+    // Try common keys in priority order
+    for (const k of ['value', 'val', 'score', 'current', 'reading']) {
+      if (ind[k] != null && typeof ind[k] === 'number' && isFinite(ind[k])) return ind[k];
+    }
+  }
+  return null;
+}
+
+/**
+ * Extract signal string from indicator
+ */
+function extractSignalString(ind, fallback) {
+  if (ind == null) return fallback || '--';
+  if (typeof ind === 'string') return ind;
+  if (typeof ind === 'object') {
+    return ind.signal || ind.direction || ind.action || ind.status || fallback || '--';
+  }
+  return fallback || '--';
+}
+
+/**
+ * Format an indicator value for display
+ */
+function formatIndicatorValue(val) {
+  if (val == null) return '--';
+  if (typeof val === 'number') return isFinite(val) ? val.toFixed(2) : '--';
+  if (typeof val === 'object') {
+    const num = extractIndicatorValue(val);
+    if (num != null) return num.toFixed(2);
+    return JSON.stringify(val);
+  }
+  return String(val);
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+/* ═══════════════════════════ LOGGING SYSTEM ═══════════════════════════ */
+function addLog(type, msg, detail) {
+  const now = new Date();
+  const entry = { time: now, type, msg, detail };
+  logEntries.push(entry);
+  if (logEntries.length > MAX_LOG) logEntries.shift();
+
+  const body = $('logBody');
+  const div = document.createElement('div');
+  div.className = 'log-entry';
+  div.innerHTML = `<span class="log-time">${fmtFullTime(now)}</span><span class="log-type ${type}">${type.toUpperCase()}</span><span class="log-msg${type==='err'?' muted':''}">${esc(msg)}${detail ? ' <span style="color:var(--muted)">' + esc(typeof detail === 'string' ? detail : JSON.stringify(detail)) + '</span>' : ''}</span>`;
+  body.appendChild(div);
+
+  // Trim DOM entries
+  while (body.children.length > MAX_LOG) body.removeChild(body.firstChild);
+
+  // Auto-scroll
+  body.scrollTop = body.scrollHeight;
+
+  // Update counter
+  $('logCount').textContent = logEntries.length;
+
+  // Also log to console for dev tools
+  const fn = type === 'err' ? console.error : type === 'api' ? console.log : console.log;
+  fn(`[${type.toUpperCase()}] ${msg}`, detail || '');
+}
+
+function clearLogs() {
+  logEntries = [];
+  $('logBody').innerHTML = '';
+  $('logCount').textContent = '0';
+  addLog('info', 'Logs cleared');
+}
+
+/* ═══════════════════════════ PANEL STATE HELPERS ═══════════════════════════ */
+function showPanelLoading(panelId) {
+  const loading = $(panelId + 'Loading');
+  const error = $(panelId + 'Error');
+  if (loading) loading.style.display = 'flex';
+  if (error) error.style.display = 'none';
+}
+
+function showPanelError(panelId, msg) {
+  const loading = $(panelId + 'Loading');
+  const error = $(panelId + 'Error');
+  const errText = $(panelId + 'ErrorText');
+  if (loading) loading.style.display = 'none';
+  if (error) error.style.display = 'flex';
+  if (errText && msg) errText.textContent = msg;
+}
+
+function hidePanelStates(panelId) {
+  const loading = $(panelId + 'Loading');
+  const error = $(panelId + 'Error');
+  if (loading) loading.style.display = 'none';
+  if (error) error.style.display = 'none';
+}
+
+/* ═══════════════════════════ CHART ═══════════════════════════ */
+function initChart() {
+  const el = $('chart-container');
+
+  chart = LightweightCharts.createChart(el, {
+    width:  el.clientWidth,
+    height: el.clientHeight,
+    layout: {
+      background: { type: 'solid', color: '#12121a' },
+      textColor: '#556',
+      fontFamily: "'JetBrains Mono', monospace",
+      fontSize: 10,
+    },
+    grid: {
+      vertLines: { color: '#1a1a2e' },
+      horzLines: { color: '#1a1a2e' },
+    },
+    crosshair: {
+      mode: LightweightCharts.CrosshairMode.Normal,
+      vertLine: { color: '#00d4ff33', labelBackgroundColor: '#16162a' },
+      horzLine: { color: '#00d4ff33', labelBackgroundColor: '#16162a' },
+    },
+    rightPriceScale: {
+      borderColor: '#1a1a2e',
+      scaleMargins: { top: 0.08, bottom: 0.08 },
+    },
+    timeScale: {
+      borderColor: '#1a1a2e',
+      timeVisible: true,
+      secondsVisible: false,
+    },
+  });
+
+  candleSeries = chart.addCandlestickSeries({
+    upColor:        '#00ff88',
+    downColor:      '#ff4444',
+    borderUpColor:  '#00ff88',
+    borderDownColor:'#ff4444',
+    wickUpColor:    '#00ff8888',
+    wickDownColor:  '#ff444488',
+  });
+
+  emaSeries = chart.addLineSeries({
+    color: '#ffaa00', lineWidth: 1,
+    priceLineVisible: false, lastValueVisible: false,
+  });
+  bbUpSeries = chart.addLineSeries({
+    color: '#00d4ff33', lineWidth: 1, lineStyle: 2,
+    priceLineVisible: false, lastValueVisible: false,
+  });
+  bbLoSeries = chart.addLineSeries({
+    color: '#00d4ff33', lineWidth: 1, lineStyle: 2,
+    priceLineVisible: false, lastValueVisible: false,
+  });
+
+  new ResizeObserver(() => {
+    chart.applyOptions({ width: el.clientWidth, height: el.clientHeight });
+  }).observe(el);
+
+  addLog('info', 'Chart initialized');
+}
+
+function calcEMA(data, period) {
+  if (data.length < period) return [];
+  const k = 2 / (period + 1);
+  const out = [];
+  let sum = 0, ema = 0;
+  for (let i = 0; i < data.length; i++) {
+    const c = data[i].close;
+    if (i < period) {
+      sum += c;
+      if (i === period - 1) { ema = sum / period; out.push({ time: data[i].time, value: ema }); }
+    } else {
+      ema = c * k + ema * (1 - k);
+      out.push({ time: data[i].time, value: ema });
+    }
+  }
+  return out;
+}
+
+function calcBB(data, period, mult) {
+  if (data.length < period) return { upper: [], lower: [] };
+  const upper = [], lower = [];
+  for (let i = period - 1; i < data.length; i++) {
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) sum += data[j].close;
+    const mean = sum / period;
+    let sq = 0;
+    for (let j = i - period + 1; j <= i; j++) sq += (data[j].close - mean) ** 2;
+    const std = Math.sqrt(sq / period);
+    upper.push({ time: data[i].time, value: mean + mult * std });
+    lower.push({ time: data[i].time, value: mean - mult * std });
+  }
+  return { upper, lower };
+}
+
+function refreshOverlays() {
+  if (candleData.length < EMA_PERIOD) return;
+  try {
+    emaSeries.setData(calcEMA(candleData, EMA_PERIOD));
+    const bb = calcBB(candleData, BB_PERIOD, BB_MULT);
+    bbUpSeries.setData(bb.upper);
+    bbLoSeries.setData(bb.lower);
+  } catch(e) {
+    addLog('err', 'Overlay calc error', e.message);
+  }
+}
+
+/* ═══════════════════════════ WEBSOCKET ═══════════════════════════ */
+function connect() {
+  addLog('info', `Connecting to ${WS_URL}...`);
+  try { ws = new WebSocket(WS_URL); } catch(e) {
+    addLog('err', 'WebSocket creation failed', e.message);
+    startReconnect();
+    return;
+  }
+
+  ws.onopen = () => {
+    reconnectAttempts = 0;
+    setConn(true);
+    hideReconnect();
+    addLog('ws', 'WebSocket connected');
+    fetchHistory();
+    fetchPrediction();
+    fetchML();
+    fetchStatus();
+  };
+
+  ws.onmessage = evt => {
+    try {
+      const msg = JSON.parse(evt.data);
+      addLog('ws', `Received: ${msg.type}`, msg.data ? `keys: ${Object.keys(msg.data).join(',')}` : '');
+      if (msg.type === 'prediction') onPrediction(msg.data);
+      else if (msg.type === 'tick')   onTick(msg.data);
+    } catch(e) {
+      addLog('err', 'WS message parse error', e.message);
+    }
+  };
+
+  ws.onclose = (evt) => {
+    setConn(false);
+    addLog('ws', `WebSocket closed (code: ${evt.code})`, evt.reason || '');
+    startReconnect();
+  };
+  ws.onerror = (err) => {
+    addLog('err', 'WebSocket error');
+    try { ws.close(); } catch(_){}
+  };
+}
+
+function setConn(ok) {
+  $('connDot').classList.toggle('ok', ok);
+  $('connLabel').textContent = ok ? 'CONNECTED' : 'DISCONNECTED';
+  $('connLabel').style.color = ok ? 'var(--green)' : 'var(--red)';
+  $('hWsD').className = 'hd ' + (ok ? 'ok' : 'err');
+  $('hWsS').textContent = ok ? 'Active' : 'Down';
+}
+
+function startReconnect() {
+  if (rcTimer) return;
+  reconnectAttempts++;
+  // Exponential backoff: 5, 10, 20, 40, max 60
+  const delay = Math.min(RECONNECT_SECS * Math.pow(2, reconnectAttempts - 1), 60);
+  rcCountdown = delay;
+  showReconnect();
+  addLog('info', `Reconnecting in ${delay}s (attempt ${reconnectAttempts})`);
+  rcTimer = setInterval(() => {
+    rcCountdown--;
+    $('rcCount').textContent = rcCountdown;
+    if (rcCountdown <= 0) {
+      clearInterval(rcTimer);
+      rcTimer = null;
+      connect();
+    }
+  }, 1000);
+}
+
+function showReconnect() { $('reconnect-overlay').classList.add('show'); $('rcCount').textContent = rcCountdown; }
+function hideReconnect() { $('reconnect-overlay').classList.remove('show'); }
+
+/* ═══════════════════════════ PREDICTION HANDLER ═══════════════════════════ */
+function onPrediction(d) {
+  if (!d || typeof d !== 'object') {
+    addLog('err', 'Invalid prediction data received');
+    return;
+  }
+
+  const now = new Date();
+  $('lastUpdate').textContent = fmtTime(now);
+
+  // Hide loading, show gauge
+  hidePanelStates('pred');
+  $('predGauge').style.display = '';
+  $('dirBadge').style.display = '';
+  $('confWrap').style.display = '';
+  $('regimeBox').style.display = '';
+
+  // ── Probability gauge ──
+  const prob = safeNum(d.probability_up, 50);
+  $('probVal').textContent = prob.toFixed(1);
+  const dashLen = (clamp(prob, 0, 100) / 100) * CIRCUMFERENCE;
+  const col = prob > 55 ? 'var(--green)' : prob < 45 ? 'var(--red)' : 'var(--yellow)';
+  $('probArc').setAttribute('stroke-dasharray', `${dashLen},${CIRCUMFERENCE}`);
+  $('probArc').setAttribute('stroke', col);
+  $('probVal').style.color = col;
+
+  // ── Direction badge ──
+  const dir = prob > 55 ? 'BULLISH' : prob < 45 ? 'BEARISH' : 'NEUTRAL';
+  const badge = $('dirBadge');
+  badge.textContent = dir;
+  badge.className = 'dir-badge ' + dir.toLowerCase();
+
+  // ── Confidence ──
+  const confStr = (d.confidence || '').toString().toLowerCase();
+  const confMap = { high: 90, medium: 55, low: 25 };
+  const cv = confMap[confStr] ?? safeNum(d.confidence, 0);
+  const confCol = cv > 70 ? 'var(--green)' : cv > 40 ? 'var(--yellow)' : 'var(--red)';
+  $('confFill').style.width = clamp(cv, 0, 100) + '%';
+  $('confFill').style.background = confCol;
+  $('confLabel').textContent = (d.confidence || '--').toString().toUpperCase();
+  $('confLabel').style.color = confCol;
+
+  // ── Regime ──
+  $('regimeVal').textContent = d.regime || '--';
+
+  // ── Signals ──
+  const signals = d.signals_top5 || d.signals || d.indicators;
+  if (Array.isArray(signals) && signals.length) {
+    renderSignals(signals);
+  }
+
+  // ── Risk metrics ──
+  if (d.risk && typeof d.risk === 'object') {
+    $('riskContent').style.display = '';
+    hidePanelStates('risk');
+    const r = d.risk;
+    if (r.var_95 !== undefined)     { $('rVar').textContent   = pct(safeNum(r.var_95, 0), 2); $('rVarG').style.width   = clamp(safeNum(r.var_95, 0) * 500, 0, 100) + '%'; }
+    if (r.kelly !== undefined)      { $('rKelly').textContent  = pct(safeNum(r.kelly, 0), 1);  $('rKellyG').style.width = clamp(safeNum(r.kelly, 0) * 200, 0, 100) + '%'; }
+    if (r.sharpe !== undefined)     { $('rSharpe').textContent = safeNum(r.sharpe, 0).toFixed(2); $('rSharpeG').style.width = clamp(Math.max(safeNum(r.sharpe, 0), 0) * 30, 0, 100) + '%'; }
+    if (r.max_drawdown !== undefined){ $('rDD').textContent    = pct(safeNum(r.max_drawdown, 0), 2); $('rDDG').style.width = clamp(safeNum(r.max_drawdown, 0) * 300, 0, 100) + '%'; }
+  }
+
+  // ── Footer ──
+  $('predFooter').textContent = `Last prediction: ${fmtTime(now)}`;
+
+  // ── History row ──
+  addHistRow(now, dir, prob, d.confidence, d.regime, d.risk?.var_95);
+}
+
+/* ═══════════════════════════ TICK HANDLER ═══════════════════════════ */
+function onTick(d) {
+  if (!d || typeof d !== 'object') return;
+  const price = safeNum(d.price, null);
+  if (price == null) return;
+
+  const el = $('livePrice');
+  const col = lastPrice !== null
+    ? (price > lastPrice ? 'var(--green)' : price < lastPrice ? 'var(--red)' : 'var(--text)')
+    : 'var(--text)';
+  el.textContent = price.toFixed(2);
+  el.style.color = col;
+
+  if (lastPrice !== null) {
+    const diff = price - lastPrice;
+    const pChg = (diff / lastPrice) * 100;
+    const chgEl = $('priceChange');
+    chgEl.textContent = `${diff >= 0 ? '+' : ''}${diff.toFixed(2)}  (${pChg >= 0 ? '+' : ''}${pChg.toFixed(3)}%)`;
+    chgEl.style.color = diff >= 0 ? 'var(--green)' : 'var(--red)';
+
+    // Flash on container
+    const cont = $('chart-container');
+    cont.classList.remove('flash-up', 'flash-down');
+    void cont.offsetWidth; // reflow
+    cont.classList.add(diff >= 0 ? 'flash-up' : 'flash-down');
+  }
+
+  // Update or append candle
+  const t = ts2sec(d.timestamp);
+  if (typeof t !== 'number' || !isFinite(t)) {
+    lastPrice = price;
+    return;
+  }
+
+  if (candleData.length > 0) {
+    const last = candleData[candleData.length - 1];
+    if (t - last.time < 300) {
+      last.close = price;
+      if (price > last.high) last.high = price;
+      if (price < last.low)  last.low  = price;
+      try { candleSeries.update(last); } catch(e) { /* ignore */ }
+    } else {
+      const nc = { time: t, open: price, high: price, low: price, close: price };
+      candleData.push(nc);
+      try { candleSeries.update(nc); } catch(e) { /* ignore */ }
+      if (candleData.length > CANDLE_LIMIT) candleData.shift();
+      refreshOverlays();
+    }
+  }
+
+  lastPrice = price;
+}
+
+/* ═══════════════════════════ SIGNALS ═══════════════════════════ */
+function renderSignals(signals) {
+  const body = $('signalsBody');
+  // Remove loading/error but keep signals content
+  hidePanelStates('signals');
+
+  // Clear existing signal items but keep loading/error elements
+  const existingItems = body.querySelectorAll('.signal-item, .signals-empty');
+  existingItems.forEach(el => el.remove());
+
+  if (!signals || !signals.length) {
+    const empty = document.createElement('div');
+    empty.className = 'signals-empty';
+    empty.textContent = 'No signals available';
+    body.appendChild(empty);
+    return;
+  }
+
+  signals.forEach(s => {
+    // Handle dict indicator values: extract numeric score
+    const rawScore = s.score ?? s.value ?? s.val ?? s.current ?? s.reading;
+    const score = safeNum(extractIndicatorValue(rawScore), 0);
+    const signalText = extractSignalString(s, '--');
+    const arrow = score > 0 ? '▲' : score < 0 ? '▼' : '•';
+    const col   = score > 0 ? 'var(--green)' : score < 0 ? 'var(--red)' : 'var(--yellow)';
+    const div = document.createElement('div');
+    div.className = 'signal-item';
+    div.innerHTML = `
+      <span class="sig-name">${esc(s.name || s.indicator || s.key || '--')}</span>
+      <span class="sig-signal">${esc(signalText)}</span>
+      <span class="sig-val" style="color:${col}">${formatIndicatorValue(rawScore)}</span>
+      <span class="sig-arrow" style="color:${col}">${arrow}</span>`;
+    body.appendChild(div);
+  });
+}
+
+/* ═══════════════════════════ HISTORY ═══════════════════════════ */
+function addHistRow(time, dir, prob, conf, regime, var95) {
+  const tr = document.createElement('tr');
+  tr.className = (dir === 'BULLISH' ? 'up' : dir === 'BEARISH' ? 'down' : '') + ' row-enter';
+  tr.innerHTML = `
+    <td>${fmtTime(time)}</td>
+    <td>${dir}</td>
+    <td>${prob.toFixed(1)}%</td>
+    <td>${(conf || '').toString().toUpperCase()}</td>
+    <td>${regime || '--'}</td>
+    <td>${var95 != null ? pct(safeNum(var95, 0), 2) : '--'}</td>`;
+  const tbody = $('histTbody');
+  tbody.insertBefore(tr, tbody.firstChild);
+  while (tbody.children.length > MAX_HIST) tbody.removeChild(tbody.lastChild);
+}
+
+/* ═══════════════════════════ API FETCHES ═══════════════════════════ */
+async function apiFetch(url, label) {
+  addLog('api', `GET ${url}`);
+  const start = Date.now();
+  try {
+    const res = await fetch(url);
+    const ms = Date.now() - start;
+    if (!res.ok) {
+      addLog('err', `${label} HTTP ${res.status}`, `(${ms}ms)`);
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    addLog('api', `${label} OK`, `(${ms}ms)`);
+    return data;
+  } catch(e) {
+    if (!e.message.startsWith('HTTP')) {
+      addLog('err', `${label} failed`, e.message);
+    }
+    throw e;
+  }
+}
+
+async function fetchPrediction() {
+  try {
+    const d = await apiFetch(`${API}/predict`, 'Prediction');
+    if (d && typeof d === 'object') {
+      onPrediction(d);
+    }
+  } catch(e) {
+    showPanelError('pred', 'Failed to load prediction');
+    addLog('err', 'Prediction load failed', e.message);
+  }
+}
+
+async function fetchHistory() {
+  showPanelLoading('hist');
+  try {
+    const data = await apiFetch(`${API}/history?limit=${CANDLE_LIMIT}`, 'History');
+    if (!Array.isArray(data) || !data.length) {
+      showPanelError('hist', 'No candle data');
+      addLog('info', 'History: empty array');
+      return;
+    }
+    // Sort by time ascending and deduplicate
+    candleData = data
+      .map(c => ({
+        time:   ts2sec(c.time ?? c.timestamp ?? c.t),
+        open:   safeNum(c.open ?? c.o, 0),
+        high:   safeNum(c.high ?? c.h, 0),
+        low:    safeNum(c.low ?? c.l, 0),
+        close:  safeNum(c.close ?? c.c, 0),
+      }))
+      .filter(c => typeof c.time === 'number' && isFinite(c.time))
+      .sort((a, b) => a.time - b.time);
+
+    // Deduplicate by time
+    const seen = new Set();
+    candleData = candleData.filter(c => {
+      if (seen.has(c.time)) return false;
+      seen.add(c.time);
+      return true;
+    });
+
+    hidePanelStates('hist');
+    $('histScroll').style.display = '';
+    candleSeries.setData(candleData);
+    refreshOverlays();
+    const last = candleData[candleData.length - 1];
+    if (last) {
+      lastPrice = last.close;
+      $('livePrice').textContent = last.close.toFixed(2);
+    }
+    // Auto-scroll chart to latest
+    chart.timeScale().scrollToRealTime();
+    addLog('info', `Loaded ${candleData.length} candles`);
+  } catch(e) {
+    showPanelError('hist', 'Failed to load history');
+  }
+}
+
+async function fetchML() {
+  try {
+    const d = await apiFetch(`${API}/ml`, 'ML');
+    // Support flat or nested {results:{...}} format
+    const r = d.results || d;
+    hidePanelStates('ml');
+    $('mlGrid').style.display = '';
+    if (r.accuracy  != null) $('mAcc').textContent  = pct(safeNum(r.accuracy, 0), 1);
+    if (r.precision != null) $('mPrec').textContent = pct(safeNum(r.precision, 0), 1);
+    if (r.recall    != null) $('mRec').textContent  = pct(safeNum(r.recall, 0), 1);
+    if (r.f1        != null) $('mF1').textContent   = pct(safeNum(r.f1, 0), 1);
+    if (r.samples   != null) $('mSamp').textContent = r.samples;
+    if (r.last_train)        $('mTrain').textContent = new Date(r.last_train).toLocaleDateString();
+  } catch(e) {
+    showPanelError('ml', 'ML data unavailable');
+  }
+}
+
+async function fetchStatus() {
+  try {
+    const d = await apiFetch(`${API}/status`, 'Status');
+    if (d) {
+      addLog('info', `Engine v${d.version || '?'}`, `indicators: ${d.indicators || '?'}, tests: ${d.tests || '?'}`);
+    }
+  } catch(e) {
+    addLog('err', 'Status fetch failed', e.message);
+  }
+}
+
+async function fetchHealth() {
+  try {
+    const d = await apiFetch(`${API}/health`, 'Health');
+    hidePanelStates('health');
+    $('healthContent').style.display = '';
+    setHealthItem('hEngineD', 'hEngineS', d.engine   ?? d.status);
+    setHealthItem('hDataD',   'hDataS',   d.data_feed ?? d.data);
+    setHealthItem('hClientD', 'hClientS', d.go_client ?? d.client);
+  } catch(e) {
+    showPanelError('health', 'Health check failed');
+  }
+}
+
+function setHealthItem(dotId, statusId, val) {
+  const dot = $(dotId), st = $(statusId);
+  if (!dot || !st) return;
+  if (typeof val === 'boolean') {
+    st.textContent = val ? 'OK' : 'DOWN';
+    dot.className = 'hd ' + (val ? 'ok' : 'err');
+  } else if (typeof val === 'number') {
+    st.textContent = val > 0 ? 'OK' : 'DOWN';
+    dot.className = 'hd ' + (val > 0 ? 'ok' : 'err');
+  } else if (typeof val === 'string') {
+    st.textContent = val;
+    const lo = val.toLowerCase();
+    dot.className = 'hd ' + (lo.includes('ok') || lo.includes('active') || lo.includes('run') || lo.includes('up') ? 'ok' : lo.includes('warn') ? 'wrn' : 'err');
+  } else if (val && typeof val === 'object') {
+    // Handle dict: {status: "ok", ...}
+    const inner = val.status || val.state || val.value;
+    setHealthItem(dotId, statusId, inner);
+  } else {
+    st.textContent = '--';
+    dot.className = 'hd wrn';
+  }
+}
+
+/* ═══════════════════════════ INIT ═══════════════════════════ */
+function init() {
+  // Bind log clear button
+  if (!logClearBtnBound) {
+    $('logClear').addEventListener('click', clearLogs);
+    logClearBtnBound = true;
+  }
+
+  addLog('info', 'Dashboard initializing...');
+  initChart();
+  connect();
+  fetchHealth();
+  healthTimer = setInterval(fetchHealth, HEALTH_INTERVAL_MS);
+  addLog('info', 'Dashboard ready');
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+
+})();
+</script>
+</body>
+</html>

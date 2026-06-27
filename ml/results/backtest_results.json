@@ -1,0 +1,24 @@
+{
+  "summary": {
+    "total_predictions": 0,
+    "accuracy": 0.0,
+    "precision_bullish": 0.0,
+    "recall_bullish": 0.0,
+    "f1_bullish": 0.0,
+    "precision_bearish": 0.0,
+    "recall_bearish": 0.0,
+    "f1_bearish": 0.0,
+    "profit_factor": 0.0,
+    "sharpe_ratio": 0.0,
+    "max_drawdown": 0.0,
+    "total_return": 0.0
+  },
+  "accuracy_by_confidence": {},
+  "window_results": [],
+  "confusion_matrix": {
+    "tp": 0,
+    "tn": 0,
+    "fp": 0,
+    "fn": 0
+  }
+}

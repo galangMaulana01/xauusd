@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XAUUSD · Gold Predictor</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+*{font-family:'Inter',sans-serif}
+.mono{font-family:'JetBrains Mono',monospace}
+.price-up{color:#e8e8e8}
+.price-down{color:#6b7280}
+.price-flat{color:#9ca3af}
+.prob-gauge{position:relative;height:6px;border-radius:3px;background:linear-gradient(to right,#ef4444,#f97316,#eab308,#22c55e);overflow:hidden}
+.prob-gauge-fill{position:absolute;top:0;right:0;height:100%;background:#1a1a2e;transition:width 0.6s cubic-bezier(0.4,0,0.2,1)}
+.prob-needle{position:absolute;top:-3px;width:3px;height:12px;background:white;border-radius:2px;transition:left 0.6s cubic-bezier(0.4,0,0.2,1);box-shadow:0 0 8px rgba(255,255,255,0.5)}
+.pred-card{background:#141418;border:1px solid #1f1f25;border-radius:10px;overflow:hidden}
+.pred-category{font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#52525b;padding:10px 14px 6px;font-weight:600}
+.pred-row{padding:4px 14px;display:flex;justify-content:space-between;align-items:center;font-size:11.5px}
+.pred-row:hover{background:rgba(255,255,255,0.02)}
+.pred-label{color:#71717a}
+.pred-value{font-family:'JetBrains Mono',monospace;font-weight:500}
+.pred-bullish{color:#a3e635}
+.pred-bearish{color:#f87171}
+.pred-neutral{color:#a1a1aa}
+.tab-btn{transition:all 0.15s ease}
+.loading-dot{animation:blink 1.4s infinite both}
+.loading-dot:nth-child(2){animation-delay:0.2s}
+.loading-dot:nth-child(3){animation-delay:0.4s}
+@keyframes blink{0%{opacity:0.2}20%{opacity:1}100%{opacity:0.2}}
+</style>
+</head>
+<body class="bg-[#0d0d12] text-white p-4 md:p-6 font-sans antialiased min-h-screen">
+<div class="max-w-4xl mx-auto">
+
+  <div class="flex items-center justify-between mb-5">
+    <div>
+      <div class="text-[10px] text-neutral-600 uppercase tracking-[1.5px] font-medium">XAUUSD · Spot</div>
+      <div id="price" class="text-4xl md:text-5xl font-bold mono mt-0.5 price-flat">—</div>
+      <div id="change" class="text-xs text-neutral-600 mono mt-0.5"></div>
+    </div>
+    <div class="text-right">
+      <div class="text-[10px] text-neutral-600 uppercase tracking-[1px] mb-1.5">Probability UP</div>
+      <div class="flex items-center gap-3 justify-end">
+        <span id="prob-label" class="text-xs text-neutral-500 font-medium">—</span>
+        <span id="prob-pct" class="text-lg font-bold mono tabular-nums">50<span class="text-xs text-neutral-600">%</span></span>
+      </div>
+      <div class="prob-gauge w-32 md:w-40 mt-1.5 ml-auto">
+        <div id="prob-fill" class="prob-gauge-fill" style="width:50%"></div>
+        <div id="prob-needle" class="prob-needle" style="left:50%"></div>
+      </div>
+      <div id="prob-detail" class="text-[10px] text-neutral-600 mt-1"></div>
+    </div>
+  </div>
+
+  <div class="flex gap-2 mb-3">
+    <button class="tab-btn px-4 py-1.5 rounded-lg text-sm font-medium cursor-pointer bg-white text-black" data-tf="m1">M1</button>
+    <button class="tab-btn px-4 py-1.5 rounded-lg text-sm font-medium cursor-pointer bg-[#141418] text-neutral-500 border border-neutral-800" data-tf="m15">M15</button>
+    <div class="flex-1"></div>
+    <div id="loading" class="flex items-center gap-1.5 text-xs text-neutral-600">
+      <span class="loading-dot w-1.5 h-1.5 bg-neutral-500 rounded-full inline-block"></span>
+      <span class="loading-dot w-1.5 h-1.5 bg-neutral-500 rounded-full inline-block"></span>
+      <span class="loading-dot w-1.5 h-1.5 bg-neutral-500 rounded-full inline-block"></span>
+    </div>
+  </div>
+
+  <div class="rounded-xl overflow-hidden border border-[#1f1f25] bg-[#0d0d12]">
+    <div id="chart" style="width:100%;height:460px"></div>
+  </div>
+
+  <div id="pred-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4"></div>
+
+</div>
+
+<script>
+const ACTIVE_CLS = 'tab-btn px-4 py-1.5 rounded-lg text-sm font-medium cursor-pointer bg-white text-black';
+const INACTIVE_CLS = 'tab-btn px-4 py-1.5 rounded-lg text-sm font-medium cursor-pointer bg-[#141418] text-neutral-500 border border-neutral-800';
+
+function setActiveTab(activeBtn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.className = INACTIVE_CLS);
+  activeBtn.className = ACTIVE_CLS;
+}
+
+const container = document.getElementById('chart');
+const chart = LightweightCharts.createChart(container, {
+  layout: { background: { color: '#0d0d12' }, textColor: '#52525b' },
+  grid: { vertLines: { color: '#18181b' }, horzLines: { color: '#18181b' } },
+  timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#1f1f25', tickMarkFormatter: (t) => {
+    const d = new Date(t * 1000);
+    return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+  }},
+  rightPriceScale: { borderColor: '#1f1f25', scaleMargins: { top: 0.05, bottom: 0.05 } },
+  crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+  width: container.clientWidth,
+  height: container.clientHeight,
+});
+
+const candleSeries = chart.addCandlestickSeries({
+  upColor: '#a3e635', downColor: '#1a1a2e',
+  borderUpColor: '#a3e635', borderDownColor: '#3f3f46',
+  wickUpColor: '#a3e635', wickDownColor: '#3f3f46',
+});
+
+let prevPrice = 0, currentTf = 'm1', candleData = [];
+
+function getInterval(tf) { return tf === 'm15' ? 900 : 60; }
+function normalizeTs(ts, interval) { return Math.floor(ts / interval) * interval; }
+
+const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+const ws = new WebSocket(`${wsProto}//${location.host}/ws/price`);
+ws.onmessage = e => {
+  const d = JSON.parse(e.data);
+  const p = d.price;
+  const ts = d.timestamp;
+
+  const el = document.getElementById('price');
+  el.textContent = '$' + Number(p).toFixed(2);
+  el.className = 'text-4xl md:text-5xl font-bold mono mt-0.5 ' +
+    (p > prevPrice ? 'price-up' : p < prevPrice ? 'price-down' : 'price-flat');
+  prevPrice = p;
+
+  if (!candleData.length) return;
+  const interval = getInterval(currentTf);
+  const candleTs = normalizeTs(Math.floor(ts / 1000), interval);
+  const last = candleData[candleData.length - 1];
+
+  if (last.time === candleTs) {
+    last.high  = Math.max(last.high, p);
+    last.low   = Math.min(last.low, p);
+    last.close = p;
+    candleSeries.update(last);
+  } else if (candleTs > last.time) {
+    const next = { time: candleTs, open: p, high: p, low: p, close: p };
+    candleData.push(next);
+    candleSeries.update(next);
+  }
+};
+
+async function loadChart(tf) {
+  try {
+    const r = await fetch(`/candles/${tf}?limit=300`);
+    const d = await r.json();
+    if (!d.candles || !d.candles.length) return;
+    candleData = d.candles.map(c => ({
+      time:  c.timestamp,
+      open:  parseFloat(c.open),
+      high:  parseFloat(c.high),
+      low:   parseFloat(c.low),
+      close: parseFloat(c.close),
+    }));
+    candleSeries.setData(candleData);
+    chart.timeScale().fitContent();
+  } catch {}
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    setActiveTab(btn);
+    currentTf = btn.dataset.tf;
+    loadChart(currentTf);
+  });
+});
+
+loadChart('m1');
+
+// ── Predictions Panel ──
+
+function buildPredPanel(preds) {
+  if (!preds || preds.error) return;
+  const grid = document.getElementById('pred-grid');
+  grid.innerHTML = '';
+  let html = '';
+
+  // Probability card
+  if (preds.probability) {
+    const p = preds.probability;
+    const up = Number(p.probability_up).toFixed(1);
+    const cls = up > 60 ? 'text-green-400' : up < 40 ? 'text-red-400' : 'text-yellow-400';
+    html += `<div class="pred-card md:col-span-2">
+      <div class="pred-category">Consensus · ${p.detail.length} indicators active</div>
+      <div class="p-4 flex items-center gap-6">
+        <div class="flex-1">
+          <div style="position:relative;height:8px;border-radius:4px;background:linear-gradient(to right,#ef4444,#f97316,#eab308,#22c55e);overflow:hidden">
+            <div style="position:absolute;top:0;right:0;height:100%;background:#141418;transition:width 0.8s cubic-bezier(0.4,0,0.2,1);width:${100-up}%"></div>
+            <div style="position:absolute;top:-4px;left:${up}%;width:4px;height:16px;background:white;border-radius:2px;transition:left 0.8s cubic-bezier(0.4,0,0.2,1);box-shadow:0 0 12px rgba(255,255,255,0.4)"></div>
+          </div>
+          <div class="flex justify-between text-[10px] text-neutral-600 mt-1">
+            <span>BEARISH 0%</span>
+            <span>BULLISH 100%</span>
+          </div>
+        </div>
+        <div class="text-center">
+          <div class="text-2xl font-bold mono ${cls}">${up}%</div>
+          <div class="text-[10px] text-neutral-500 uppercase tracking-wider">Probability UP</div>
+          <div class="text-[10px] text-neutral-600 mt-0.5">confidence: ${p.confidence}</div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  // Trend Indicators
+  let trendHtml = '';
+  if (preds.linear_regression) { const l = preds.linear_regression; trendHtml += makeRow('LinReg (next)', '$'+Number(l.predicted_close).toFixed(2), l.direction==='uptrend'?'bullish':'bearish'); }
+  if (preds.ema) { const e = preds.ema; trendHtml += makeRow('EMA 9/21', Number(e.ema9).toFixed(1)+' / '+Number(e.ema21).toFixed(1), e.trend==='bullish'?'bullish':'bearish'); trendHtml += makeRow('Trend', e.trend, e.trend); }
+  if (preds.macd) { const m = preds.macd; trendHtml += makeRow('MACD Hist', Number(m.histogram).toFixed(2), m.crossover); trendHtml += makeRow('Signal', m.crossover, m.crossover); }
+  if (preds.adx) { const a = preds.adx; trendHtml += makeRow('ADX', Number(a.adx).toFixed(1)+' ('+a.trend_strength+')', a.pdi>a.ndi?'bullish':'bearish'); trendHtml += makeRow('+DI / -DI', Number(a.pdi).toFixed(1)+' / '+Number(a.ndi).toFixed(1), a.pdi>a.ndi?'bullish':'bearish'); }
+  if (preds.supertrend) { const s = preds.supertrend; trendHtml += makeRow('SuperTrend', s.trend, s.trend); }
+  if (preds.parabolic_sar) { const p = preds.parabolic_sar; if (p.sar != null) trendHtml += makeRow('Parabolic SAR', p.trend, p.trend); }
+  if (preds.ichimoku) { const ik = preds.ichimoku;
+    if (ik.tenkan_sen != null) trendHtml += makeRow('Ichimoku TK', Number(ik.tenkan_sen).toFixed(1)+' / '+Number(ik.kijun_sen).toFixed(1), ik.tenkan_sen>ik.kijun_sen?'bullish':'bearish');
+    if (ik.senkou_span_a != null && ik.senkou_span_b != null) trendHtml += makeRow('Cloud', ik.senkou_span_a>ik.senkou_span_b?'bullish':'bearish', ik.senkou_span_a>ik.senkou_span_b?'bullish':'bearish');
+  }
+  if (preds.choppiness) { const c = preds.choppiness; trendHtml += makeRow('Choppiness', Number(c.ci).toFixed(1)+' ('+c.market_type+')', c.market_type==='trending'?'bullish':'neutral'); }
+  if (preds.path_signature) { const p = preds.path_signature; trendHtml += makeRow('Path Sig', Number(p.sig0).toFixed(2)+' / '+Number(p.sig1).toFixed(2), p.signal); }
+  if (preds.kama) { const k = preds.kama; trendHtml += makeRow('KAMA (10)', Number(k.kama).toFixed(2), 'neutral'); }
+  if (preds.aroon) { const a = preds.aroon; trendHtml += makeRow('Aroon Up/Dn', Number(a.aroon_up).toFixed(0)+' / '+Number(a.aroon_down).toFixed(0), a.signal==='uptrend'?'bullish':a.signal==='downtrend'?'bearish':'neutral'); trendHtml += makeRow('Aroon Osc', Number(a.aroon_osc).toFixed(1), a.signal==='uptrend'?'bullish':a.signal==='downtrend'?'bearish':'neutral'); }
+  if (preds.dema) { const d = preds.dema; trendHtml += makeRow('DEMA (14)', Number(d.dema).toFixed(2), 'neutral'); }
+
+  if (trendHtml) html += `<div class="pred-card">${catTitle('Trend')}${trendHtml}</div>`;
+
+  // Momentum
+  let momHtml = '';
+  if (preds.rsi) { const r = preds.rsi; const cls = r.value>70?'bearish':r.value<30?'bullish':'neutral'; momHtml += makeRow('RSI (14)', Number(r.value).toFixed(1)+' ('+r.signal+')', cls); }
+  if (preds.stochastic) { const s = preds.stochastic; const cls = s.signal==='overbought'?'bearish':s.signal==='oversold'?'bullish':'neutral'; momHtml += makeRow('Stoch %K/%D', Number(s.k).toFixed(1)+' / '+Number(s.d).toFixed(1), cls); }
+  if (preds.williams_r) { const w = preds.williams_r; const cls = w.signal==='overbought'?'bearish':w.signal==='oversold'?'bullish':'neutral'; momHtml += makeRow('Williams %R', Number(w.wr).toFixed(1), cls); }
+  if (preds.cci) { const c = preds.cci; const cls = c.cci>100?'bearish':c.cci<-100?'bullish':'neutral'; momHtml += makeRow('CCI (20)', Number(c.cci).toFixed(1)+' ('+c.signal+')', cls); }
+  if (preds.roc) { const r = preds.roc; const cls = r.momentum.includes('positive')?'bullish':r.momentum.includes('negative')?'bearish':'neutral'; momHtml += makeRow('ROC 5/10', (r.roc_5!=null?Number(r.roc_5).toFixed(2)+'%':'—')+' / '+(r.roc_10!=null?Number(r.roc_10).toFixed(2)+'%':'—'), cls); }
+  if (preds.elder_ray) { const e = preds.elder_ray; momHtml += makeRow('Elder-Ray', 'BP:'+Number(e.bull_power).toFixed(1)+' BP:'+Number(e.bear_power).toFixed(1), e.signal); }
+  if (preds.vortex) { const v = preds.vortex; momHtml += makeRow('Vortex VI+/-', Number(v.vi_plus).toFixed(3)+' / '+Number(v.vi_minus).toFixed(3), v.trend); }
+  if (preds.cmo) { const c = preds.cmo; momHtml += makeRow('CMO (14)', Number(c.cmo).toFixed(1)+' ('+c.signal+')', c.signal==='oversold'?'bullish':c.signal==='overbought'?'bearish':'neutral'); }
+  if (preds.dpo) { const d = preds.dpo; momHtml += makeRow('DPO (20)', Number(d.dpo).toFixed(2), d.signal); }
+  if (preds.fisher) { const f = preds.fisher; momHtml += makeRow('Fisher', Number(f.fisher).toFixed(2)+' / '+Number(f.trigger).toFixed(2), f.signal); }
+  if (preds.tsi) { const t = preds.tsi; momHtml += makeRow('TSI', Number(t.tsi).toFixed(2), t.signal); }
+  if (preds.kst) { const k = preds.kst; momHtml += makeRow('KST', Number(k.kst).toFixed(2), k.signal); }
+
+  if (momHtml) html += `<div class="pred-card">${catTitle('Momentum')}${momHtml}</div>`;
+
+  // Volatility
+  let volHtml = '';
+  if (preds.bollinger) { const b = preds.bollinger; volHtml += makeRow('Bollinger %B', Number(b.percent_b).toFixed(2)+' ('+b.squeeze+')', b.percent_b<0.2?'bullish':b.percent_b>0.8?'bearish':'neutral'); volHtml += makeRow('Bandwidth', Number(b.bandwidth).toFixed(3), 'neutral'); }
+  if (preds.atr) { const a = preds.atr; volHtml += makeRow('ATR (14)', Number(a.atr).toFixed(2)+' ('+Number(a.normalized_atr).toFixed(2)+'%)', 'neutral'); }
+  if (preds.keltner) { const k = preds.keltner; volHtml += makeRow('Keltner', Number(k.upper).toFixed(1)+' / '+Number(k.middle).toFixed(1), k.middle<k.upper?'bullish':'bearish'); }
+  if (preds.donchian) { const d = preds.donchian; volHtml += makeRow('Donchian', Number(d.upper).toFixed(1)+' / '+Number(d.lower).toFixed(1), 'neutral'); }
+  if (preds.volatility) { const v = preds.volatility; volHtml += makeRow('Volatility σ', Number(v.std_dev).toFixed(2)+' ('+v.classification+')', 'neutral'); }
+  if (preds.garman_klass) { const g = preds.garman_klass; volHtml += makeRow('Garman-Klass σ', Number(g.volatility).toFixed(4), 'neutral'); }
+  if (preds.parkinson) { const p = preds.parkinson; volHtml += makeRow('Parkinson σ', Number(p.volatility).toFixed(4), 'neutral'); }
+  if (preds.chaikin_vol) { const c = preds.chaikin_vol; volHtml += makeRow('Chaikin Vol', Number(c.chaikin_vol).toFixed(2)+'%', c.signal==='expanding'?'bearish':c.signal==='contracting'?'bullish':'neutral'); }
+
+  if (volHtml) html += `<div class="pred-card">${catTitle('Volatility')}${volHtml}</div>`;
+
+  // Support / Resistance
+  let srHtml = '';
+  if (preds.fibonacci) { const f = preds.fibonacci; srHtml += makeRow('Fib 61.8%', '$'+Number(f.retracement_618).toFixed(2), 'neutral'); srHtml += makeRow('Fib Ext 161.8%', '$'+Number(f.extension_1618).toFixed(2), 'neutral'); }
+  if (preds.pivot_points) { const p = preds.pivot_points; srHtml += makeRow('Pivot', '$'+Number(p.pp).toFixed(2), 'neutral'); srHtml += makeRow('R1 / S1', '$'+Number(p.r1).toFixed(1)+' / $'+Number(p.s1).toFixed(1), 'neutral'); }
+  if (preds.z_score) { const z = preds.z_score; srHtml += makeRow('Z-Score', Number(z.z_score).toFixed(2)+(z.outlier?' ⚠️':''), z.outlier?(z.z_score>0?'bearish':'bullish'):'neutral'); }
+
+  if (srHtml) html += `<div class="pred-card">${catTitle('Support / Resistance')}${srHtml}</div>`;
+
+  // Statistical
+  let statHtml = '';
+  if (preds.correlation) { const c = preds.correlation; statHtml += makeRow('Auto-Corr', Number(c.auto_corr_lag1).toFixed(3)+' ('+c.interpretation+')', c.interpretation==='trending'?'bullish':c.interpretation==='mean_reverting'?'bearish':'neutral'); }
+  if (preds.entropy) { const e = preds.entropy;
+    if (e.hurst_exponent != null) statHtml += makeRow('Hurst', Number(e.hurst_exponent).toFixed(3)+' ('+e.market_type+')', e.hurst_exponent>0.55?'bullish':e.hurst_exponent<0.45?'bearish':'neutral');
+    if (e.sample_entropy != null) statHtml += makeRow('Sample Entropy', Number(e.sample_entropy).toFixed(3), 'neutral');
+  }
+  if (preds.fourier) { const f = preds.fourier; statHtml += makeRow('Fourier Periods', f.dominant_periods.join(', ')+' candles', f.cycle_direction==='upward'?'bullish':'bearish'); }
+  if (preds.wma) { const w = preds.wma; if (w.wma_10 != null) statHtml += makeRow('WMA (10)', Number(w.wma_10).toFixed(2), 'neutral'); if (w.hull_ma_9 != null) statHtml += makeRow('Hull MA (9)', Number(w.hull_ma_9).toFixed(2), 'neutral'); }
+  if (preds.kalman) { const k = preds.kalman; statHtml += makeRow('Kalman Est', Number(k.estimated).toFixed(2), k.residual>0?'bullish':k.residual<0?'bearish':'neutral'); }
+  if (preds.markov) { const m = preds.markov; statHtml += makeRow('Markov P(up|up)', Number(m.p_up_given_up).toFixed(2), m.regime); statHtml += makeRow('Regime', m.regime, m.regime); }
+  if (preds.ou_process) { const o = preds.ou_process; statHtml += makeRow('OU θ/μ', Number(o.theta).toFixed(4)+' / '+Number(o.mu).toFixed(2), o.theta>0?'mean_reverting':'random_walk'); statHtml += makeRow('Half-Life', o.half_life>0?Number(o.half_life).toFixed(1)+' candles':'—', 'neutral'); }
+  if (preds.fractal_dim) { const f = preds.fractal_dim; statHtml += makeRow('Fractal Dim', Number(f.fractal_dim).toFixed(3)+' (H='+Number(f.hurst_from_fd).toFixed(3)+')', f.market_type==='trending'?'bullish':f.market_type==='mean_reverting'?'bearish':'neutral'); }
+  if (preds.perm_entropy) { const p = preds.perm_entropy; const cls = p.signal==='structured'?'bullish':p.signal==='chaotic'?'bearish':'neutral'; statHtml += makeRow('Perm Entropy', Number(p.perm_entropy).toFixed(3)+' ('+Number(p.normalized).toFixed(3)+')', cls); }
+
+  if (preds.lyapunov) { const l = preds.lyapunov; statHtml += makeRow('Lyapunov Exp', Number(l.exponent).toFixed(4)+' ('+l.signal+')', l.signal==='stable'?'bullish':l.signal==='chaotic'?'bearish':'neutral'); }
+  if (preds.skewness) { const s = preds.skewness; statHtml += makeRow('Skewness', Number(s.skewness).toFixed(3)+' ('+s.signal+')', s.signal==='left_skewed'?'bullish':s.signal==='right_skewed'?'bearish':'neutral'); }
+  if (preds.kurtosis) { const k = preds.kurtosis; statHtml += makeRow('Kurtosis', Number(k.kurtosis).toFixed(3)+' ('+k.signal+')', k.signal==='leptokurtic'?'bearish':'neutral'); }
+  if (preds.hill_tail) { const h = preds.hill_tail; statHtml += makeRow('Hill Tail α', Number(h.tail_index).toFixed(2)+' ('+h.signal+')', h.signal==='fat_tailed'?'bearish':'neutral'); }
+  if (preds.dfa) { const d = preds.dfa; const cls = d.interpretation==='persistent'?'bullish':d.interpretation==='anti_persistent'?'bearish':'neutral'; statHtml += makeRow('DFA α', Number(d.alpha).toFixed(3)+' ('+d.interpretation+')', cls); }
+  if (preds.renyi_entropy) { const r = preds.renyi_entropy; statHtml += makeRow("Rényi H(q="+Number(r.q).toFixed(0)+")", Number(r.renyi_entropy).toFixed(3), r.signal); }
+  if (preds.variance_ratio) { const v = preds.variance_ratio; statHtml += makeRow('Var Ratio VR(2)', Number(v.vr_stat).toFixed(3)+' z='+Number(v.z_score).toFixed(2), v.signal==='random_walk'?'neutral':'bearish'); }
+  if (preds.mutual_info) { const m = preds.mutual_info; statHtml += makeRow('Mutual Info', Number(m.mutual_info).toFixed(4)+' ('+m.signal+')', m.signal==='dependent'?'bullish':'neutral'); }
+
+  if (statHtml) html += `<div class="pred-card">${catTitle('Statistical')}${statHtml}</div>`;
+
+  grid.innerHTML = html;
+}
+
+function catTitle(name) {
+  return `<div class="pred-category">${name}</div>`;
+}
+
+function makeRow(label, value, signal) {
+  const cls = signal === 'bullish' || signal === 'uptrend' || signal === 'up' ? 'pred-bullish'
+    : signal === 'bearish' || signal === 'downtrend' || signal === 'down' ? 'pred-bearish'
+    : 'pred-neutral';
+  return `<div class="pred-row"><span class="pred-label">${label}</span><span class="pred-value ${cls}">${value}</span></div>`;
+}
+
+async function fetchPredictions() {
+  try {
+    const r = await fetch('/predict');
+    buildPredPanel(await r.json());
+  } catch {}
+  document.getElementById('loading').classList.add('hidden');
+}
+
+fetchPredictions();
+setInterval(fetchPredictions, 5000);
+
+window.addEventListener('resize', () => {
+  chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/eruda"></script>
+<script>eruda.init();</script>
+</body>
+</html>

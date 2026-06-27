@@ -1,18 +1,22 @@
+#![allow(dead_code)]
+use serde::Deserialize;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
-use serde::{Deserialize, Serialize};
 
-// ─── Constants ───────────────────────────────────────────────────────────────
+mod indicators;
+mod math;
+use indicators::*;
+use math::*;
 
 const SOCKET_PATH: &str = "/tmp/xauusd.sock";
 const M1_PATH: &str = "chart/m1.bin";
-const M15_PATH: &str = "chart/m15.bin";
 const CANDLE_SIZE: usize = 24;
-
-// ─── Structs ─────────────────────────────────────────────────────────────────
+const HOT_WINDOW: usize = 1000;
+const PREDICTION_CACHE_TTL: u64 = 5;
 
 #[derive(Deserialize)]
 struct Request {
@@ -21,50 +25,17 @@ struct Request {
     limit: Option<usize>,
     price: Option<f32>,
     timestamp: Option<u64>,
+    candles: Option<Vec<SeedCandle>>,
 }
 
-#[derive(Clone, Serialize)]
-struct Candle {
+#[derive(Deserialize, Clone)]
+struct SeedCandle {
     timestamp: u64,
     open: f32,
     high: f32,
     low: f32,
     close: f32,
 }
-
-impl Candle {
-    fn new(timestamp: u64, price: f32) -> Self {
-        Candle { timestamp, open: price, high: price, low: price, close: price }
-    }
-
-    fn update(&mut self, price: f32) {
-        if price > self.high { self.high = price; }
-        if price < self.low  { self.low  = price; }
-        self.close = price;
-    }
-
-    fn to_bytes(&self) -> [u8; 24] {
-        let mut buf = [0u8; 24];
-        buf[0..8].copy_from_slice(&self.timestamp.to_le_bytes());
-        buf[8..12].copy_from_slice(&self.open.to_le_bytes());
-        buf[12..16].copy_from_slice(&self.high.to_le_bytes());
-        buf[16..20].copy_from_slice(&self.low.to_le_bytes());
-        buf[20..24].copy_from_slice(&self.close.to_le_bytes());
-        buf
-    }
-
-    fn from_bytes(buf: &[u8]) -> Self {
-        Candle {
-            timestamp: u64::from_le_bytes(buf[0..8].try_into().unwrap()),
-            open:      f32::from_le_bytes(buf[8..12].try_into().unwrap()),
-            high:      f32::from_le_bytes(buf[12..16].try_into().unwrap()),
-            low:       f32::from_le_bytes(buf[16..20].try_into().unwrap()),
-            close:     f32::from_le_bytes(buf[20..24].try_into().unwrap()),
-        }
-    }
-}
-
-// ─── Storage ─────────────────────────────────────────────────────────────────
 
 fn append_candle(path: &str, candle: &Candle) {
     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
@@ -83,44 +54,67 @@ fn update_last_candle(path: &str, candle: &Candle) {
     }
 }
 
-fn read_last_candles(path: &str, limit: usize) -> Vec<Candle> {
-    let Ok(mut file) = File::open(path) else { return vec![] };
-    let Ok(meta) = file.metadata() else { return vec![] };
+fn write_candles(path: &str, candles: &[Candle]) {
+    let Ok(mut file) = OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .create(true)
+        .open(path)
+    else {
+        return;
+    };
+    for c in candles {
+        let _ = file.write_all(&c.to_bytes());
+    }
+}
+
+fn read_candles(path: &str, limit: usize) -> Vec<Candle> {
+    let Ok(mut file) = File::open(path) else {
+        return vec![];
+    };
+    let Ok(meta) = file.metadata() else {
+        return vec![];
+    };
     let size = meta.len() as usize;
     let count = size / CANDLE_SIZE;
-    if count == 0 { return vec![] }
+    if count == 0 {
+        return vec![];
+    }
     let take = limit.min(count);
     let offset = (count - take) * CANDLE_SIZE;
     let _ = file.seek(SeekFrom::Start(offset as u64));
     let mut candles = Vec::with_capacity(take);
     let mut buf = [0u8; CANDLE_SIZE];
     for _ in 0..take {
-        if file.read_exact(&mut buf).is_err() { break }
+        if file.read_exact(&mut buf).is_err() {
+            break;
+        }
         candles.push(Candle::from_bytes(&buf));
     }
     candles
 }
 
-// ─── Aggregator State ─────────────────────────────────────────────────────────
-
 struct State {
-    m1_candle:  Option<Candle>,
-    m15_candle: Option<Candle>,
+    m1_candle: Option<Candle>,
+    cached_predictions: Option<Predictions>,
+    last_cache_time: u64,
 }
 
 impl State {
     fn new() -> Self {
-        State { m1_candle: None, m15_candle: None }
+        State {
+            m1_candle: None,
+            cached_predictions: None,
+            last_cache_time: 0,
+        }
     }
 
     fn process_tick(&mut self, price: f32, ts: u64) {
-        Self::process(price, ts, 60,  M1_PATH,  &mut self.m1_candle);
-        Self::process(price, ts, 900, M15_PATH, &mut self.m15_candle);
+        Self::process(price, ts, 60, M1_PATH, &mut self.m1_candle);
     }
 
     fn process(price: f32, ts: u64, interval: u64, path: &str, slot: &mut Option<Candle>) {
         let candle_ts = (ts / interval) * interval;
-
         match slot {
             None => {
                 *slot = Some(Candle::new(candle_ts, price));
@@ -141,20 +135,66 @@ impl State {
             }
         }
     }
+
+    fn seed_candles(&mut self, path: &str, interval: u64, candles: &[SeedCandle]) {
+        use std::fs::OpenOptions;
+        use std::io::Write;
+        // Append mode so batched seeding accumulates all candles
+        let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) else {
+            return;
+        };
+        for c in candles {
+            let candle = Candle {
+                timestamp: (c.timestamp / interval) * interval,
+                open: c.open,
+                high: c.high,
+                low: c.low,
+                close: c.close,
+            };
+            let _ = file.write_all(&candle.to_bytes());
+        }
+    }
+
+    fn get_predictions(&mut self) -> Predictions {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        if now.saturating_sub(self.last_cache_time) < PREDICTION_CACHE_TTL {
+            if let Some(ref cached) = self.cached_predictions {
+                return cached.clone();
+            }
+        }
+        let candles = read_candles(M1_PATH, HOT_WINDOW);
+        let pred = compute_predictions(&candles);
+        self.cached_predictions = Some(pred.clone());
+        self.last_cache_time = now;
+        pred
+    }
 }
 
-// ─── Handle Connection ────────────────────────────────────────────────────────
+const MAX_ACCUM_SIZE: usize = 4 * 1024 * 1024; // 4 MB max buffer per client
 
 async fn handle_client(mut stream: UnixStream, state: Arc<Mutex<State>>) {
-    let mut buf = vec![0u8; 4096];
+    let mut accum = Vec::with_capacity(524_288);
+    let mut buf = [0u8; 8192];
     loop {
         let n = match stream.read(&mut buf).await {
             Ok(0) | Err(_) => break,
             Ok(n) => n,
         };
-        let raw = String::from_utf8_lossy(&buf[..n]);
+        accum.extend_from_slice(&buf[..n]);
+        if accum.len() > MAX_ACCUM_SIZE {
+            let _ = stream.write_all(b"{\"error\":\"request too large\"}\n").await;
+            break;
+        }
+        let raw = String::from_utf8_lossy(&accum);
         let req: Request = match serde_json::from_str(raw.trim()) {
-            Ok(r) => r,
+            Ok(r) => {
+                accum.clear();
+                r
+            }
+            Err(e) if e.classify() == serde_json::error::Category::Eof => continue,
             Err(_) => break,
         };
         match req.action.as_str() {
@@ -166,12 +206,31 @@ async fn handle_client(mut stream: UnixStream, state: Arc<Mutex<State>>) {
                 }
                 let _ = stream.write_all(b"{\"ok\":true}\n").await;
             }
-            "history" => {
-                let path = match req.timeframe.as_deref() {
-                    Some("m15") => M15_PATH,
-                    _ => M1_PATH,
+            "predict" => {
+                let json = if let Ok(mut s) = state.lock() {
+                    serde_json::to_string(&s.get_predictions()).unwrap_or_else(|_| "{}".to_string())
+                } else {
+                    "{}".to_string()
                 };
-                let candles = read_last_candles(path, req.limit.unwrap_or(200));
+                let _ = stream.write_all(json.as_bytes()).await;
+                let _ = stream.write_all(b"\n").await;
+            }
+            "seed" => {
+                if let Some(ref candles) = req.candles {
+                    if let Ok(mut s) = state.lock() {
+                        s.seed_candles(M1_PATH, 60, candles);
+                        println!("Seeded {} candles for m1", candles.len());
+                    }
+                }
+                let _ = stream.write_all(b"{\"ok\":true}\n").await;
+            }
+            "history" => {
+                let candles = if let Ok(_guard) = state.lock() {
+                    // Hold mutex to prevent racing with tick/seed file writes
+                    read_candles(M1_PATH, req.limit.unwrap_or(HOT_WINDOW))
+                } else {
+                    vec![]
+                };
                 if let Ok(json) = serde_json::to_string(&candles) {
                     let _ = stream.write_all(json.as_bytes()).await;
                     let _ = stream.write_all(b"\n").await;
@@ -184,12 +243,9 @@ async fn handle_client(mut stream: UnixStream, state: Arc<Mutex<State>>) {
     }
 }
 
-// ─── Main ─────────────────────────────────────────────────────────────────────
-
 #[tokio::main]
 async fn main() {
     let _ = std::fs::remove_file(SOCKET_PATH);
-
     let listener = match UnixListener::bind(SOCKET_PATH) {
         Ok(l) => l,
         Err(e) => {
@@ -197,29 +253,33 @@ async fn main() {
             return;
         }
     };
-
     let state = Arc::new(Mutex::new(State::new()));
     println!("Rust engine running on {}", SOCKET_PATH);
-
-    // Handle shutdown signal
-    let state_clone = state.clone();
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let socket_path_owned = SOCKET_PATH.to_string();
     tokio::spawn(async move {
         let _ = tokio::signal::ctrl_c().await;
-        drop(state_clone);
-        let _ = std::fs::remove_file(SOCKET_PATH);
         println!("\nShutting down");
-        std::process::exit(0);
+        let _ = shutdown_tx.send(true);
+        let _ = std::fs::remove_file(&socket_path_owned);
     });
-
+    let shutdown_rx = shutdown_rx;
     loop {
-        match listener.accept().await {
-            Ok((stream, _)) => {
-                let s = Arc::clone(&state);
-                tokio::spawn(async move {
-                    handle_client(stream, s).await;
-                });
+        tokio::select! {
+            result = listener.accept() => {
+                match result {
+                    Ok((stream, _)) => {
+                        let s = Arc::clone(&state);
+                        tokio::spawn(async move {
+                            handle_client(stream, s).await;
+                        });
+                    }
+                    Err(e) => eprintln!("Connection error: {}", e),
+                }
             }
-            Err(e) => eprintln!("Connection error: {}", e),
+            _ = { let mut rx = shutdown_rx.clone(); async move { rx.changed().await } } => {
+                break;
+            }
         }
     }
 }
